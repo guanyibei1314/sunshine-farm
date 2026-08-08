@@ -34,6 +34,17 @@ export function sanitizeSave(save: SaveGame, now: number): SaveGame {
     unlocked: Boolean(plot.unlocked),
     crop: plot.crop ? sanitizeCrop(plot.crop, now, config.mode) : null,
   }))
+  const decor = Array.isArray(save.farm?.decor)
+    ? save.farm.decor.slice(0, 6).map((slot) =>
+        slot === null
+          ? null
+          : {
+              itemId: typeof slot?.itemId === 'string' ? slot.itemId : 'decor_fence',
+              placedAt: finiteNonNegative(slot?.placedAt, now),
+            },
+      )
+    : Array(6).fill(null)
+  while (decor.length < 6) decor.push(null)
 
   const ranch = {
     unlocked: Boolean(save.ranch?.unlocked),
@@ -64,10 +75,28 @@ export function sanitizeSave(save: SaveGame, now: number): SaveGame {
     ...save,
     player,
     inventory,
-    farm: { plots },
+    farm: { plots, decor },
     ranch,
     social,
-    schemaVersion: intNonNegative(save.schemaVersion, 1) || 1,
+    achievements: {
+      unlocked: Array.isArray(save.achievements?.unlocked) ? save.achievements.unlocked.filter((x): x is string => typeof x === 'string') : [],
+    },
+    dailyTasks: {
+      dateKey: typeof save.dailyTasks?.dateKey === 'string' ? save.dailyTasks.dateKey : '',
+      progress: (save.dailyTasks?.progress ?? {}) as SaveGame['dailyTasks']['progress'],
+      claimed: Array.isArray(save.dailyTasks?.claimed) ? save.dailyTasks.claimed.filter((x): x is SaveGame['dailyTasks']['claimed'][number] => typeof x === 'string') : [],
+    },
+    stats: {
+      cropsHarvested: intNonNegative(save.stats?.cropsHarvested, 0),
+      productsCollected: intNonNegative(save.stats?.productsCollected, 0),
+      goldEarned: intNonNegative(save.stats?.goldEarned, 0),
+      stealsSucceeded: intNonNegative(save.stats?.stealsSucceeded, 0),
+      catchesSucceeded: intNonNegative(save.stats?.catchesSucceeded, 0),
+      cropsPlanted: intNonNegative(save.stats?.cropsPlanted, 0),
+      animalsFed: intNonNegative(save.stats?.animalsFed, 0),
+      itemsSold: intNonNegative(save.stats?.itemsSold, 0),
+    },
+    schemaVersion: intNonNegative(save.schemaVersion, 2) || 2,
     lastSeenAt: finiteNonNegative(save.lastSeenAt, now),
     rngSeed: intNonNegative(save.rngSeed, 1) || 1,
   }
@@ -123,5 +152,6 @@ function sanitizeAnimal(animal: AnimalInstance, now: number, mode: 'normal' | 'f
     cleanedAt: animal.cleanedAt === null ? null : finiteNonNegative(animal.cleanedAt, 0) || null,
     manureProgress: intNonNegative(animal.manureProgress, 0),
     rngSeed: intNonNegative(animal.rngSeed, 1) || 1,
+    breedCooldownAt: finiteNonNegative(animal.breedCooldownAt ?? 0, 0),
   }
 }

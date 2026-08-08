@@ -3,7 +3,9 @@
 import { describe, expect, it, beforeEach } from 'vitest'
 import { useGameStore } from '../store/gameStore'
 import { toSaveGame } from '../store/actions'
-import { createSave, makePlots } from '../game/initialState'
+import { createSave, makePlots, makePens } from '../game/initialState'
+import { ANIMAL_BY_ID } from '../game/catalogs'
+import { getDailyTasks } from '../game/questRules'
 import type { SaveGame } from '../game/types'
 
 const NOW = Date.now()
@@ -30,7 +32,7 @@ function saveWithMatureRadish(): SaveGame {
     stolenAmount: 0,
     rngSeed: 1,
   }
-  return { ...s, farm: { plots } }
+  return { ...s, farm: { plots, decor: Array(6).fill(null) } }
 }
 
 /** 收获后重新在 1 号地种一棵成熟白萝卜（模拟连续收获）。 */
@@ -129,5 +131,100 @@ describe('收获与经验（FR-107/FR-303）', () => {
     const saved = toSaveGame(useGameStore.getState())
     expect(saved).not.toHaveProperty('now')
     expect(saved).not.toHaveProperty('toasts')
+  })
+})
+
+describe('P2 成就与每日任务（store 集成）', () => {
+  it('播种/收获自动解锁成就并发放金币，重复操作不重复发奖', () => {
+    localStorage.setItem('pocket-farm-save', JSON.stringify(saveWithMatureRadish()))
+    useGameStore.getState().init()
+    const store = useGameStore.getState()
+    // 播种一次 → first-plant
+    store.plant('plot-1', 'radish')
+    let s = useGameStore.getState()
+    expect(s.achievements.unlocked).toContain('first-plant')
+    const goldAfterPlant = s.player.gold // 300 + 20
+    expect(goldAfterPlant).toBe(320)
+    // 再播种一次 → 不重复发奖
+    useGameStore.getState().plant('plot-2', 'radish')
+    s = useGameStore.getState()
+    expect(s.player.gold).toBe(goldAfterPlant)
+    expect(s.stats.cropsPlanted).toBe(2)
+  })
+
+  it('每日任务进度累积并可领取金币', () => {
+    localStorage.setItem('pocket-farm-save', JSON.stringify(saveWithMatureRadish()))
+    useGameStore.getState().init()
+    const store = useGameStore.getState()
+    store.plant('plot-1', 'radish')
+    store.plant('plot-2', 'radish')
+    store.plant('plot-3', 'radish')
+    const s = useGameStore.getState()
+    const plantTask = s.dailyTasks.dateKey
+    // 找到今天的播种任务
+    const taskId = getDailyTasks(s.dailyTasks.dateKey).find((t) => t.id === 'plant-crops')
+    if (taskId) {
+      expect((s.dailyTasks.progress['plant-crops'] ?? 0)).toBeGreaterThanOrEqual(3)
+      const goldBefore = s.player.gold
+      useGameStore.getState().claimTask('plant-crops')
+      const after = useGameStore.getState()
+      expect(after.player.gold).toBe(goldBefore + taskId.reward)
+      expect(after.dailyTasks.claimed).toContain('plant-crops')
+      void plantTask
+    }
+  })
+})
+
+describe('P2 繁殖与装饰（store 集成）', () => {
+  function saveWithTwoChickens(): SaveGame {
+    const s = { ...saveWithMatureRadish(), player: { ...saveWithMatureRadish().player, level: 3, gold: 1000 }, ranch: { unlocked: true, pens: makePens(6, 6) } }
+    const t = ANIMAL_BY_ID.chicken
+    const mk = (id: string) => ({
+      instanceId: id,
+      animalId: 'chicken',
+      bornAt: NOW - t.growDurationMs * 2,
+      adultAt: NOW - t.growDurationMs,
+      lastFedAt: NOW,
+      hungryAt: NOW + t.feedIntervalMs,
+      escapeRiskAt: NOW + t.feedIntervalMs * 2,
+      lastCollectedAt: NOW - t.produceDurationMs,
+      dirtyAt: null,
+      cleanedAt: null,
+      manureProgress: 0,
+      rngSeed: 1,
+      breedCooldownAt: 0,
+    })
+    s.ranch.pens[0].animal = mk('c1')
+    s.ranch.pens[1].animal = mk('c2')
+    return s
+  }
+
+  it('繁殖扣除费用、幼崽入栏、父母冷却', () => {
+    localStorage.setItem('pocket-farm-save', JSON.stringify(saveWithTwoChickens()))
+    useGameStore.getState().init()
+    const store = useGameStore.getState()
+    const fee = Math.round(ANIMAL_BY_ID.chicken.babyCost * 0.3)
+    const goldBefore = store.player.gold
+    store.breed('pen-0')
+    const s = useGameStore.getState()
+    expect(s.player.gold).toBe(goldBefore - fee)
+    expect(s.ranch.pens[2].animal?.animalId).toBe('chicken')
+    expect(s.ranch.pens[0].animal!.breedCooldownAt).toBeGreaterThan(s.now)
+  })
+
+  it('装饰摆放与收回', () => {
+    localStorage.setItem('pocket-farm-save', JSON.stringify(saveWithMatureRadish()))
+    useGameStore.getState().init()
+    const store = useGameStore.getState()
+    store.buyItem('decor_tree', 1)
+    expect(useGameStore.getState().inventory.items.decor_tree).toBe(1)
+    useGameStore.getState().placeDecor(0, 'decor_tree')
+    let s = useGameStore.getState()
+    expect(s.farm.decor[0]?.itemId).toBe('decor_tree')
+    expect(s.inventory.items.decor_tree).toBe(0)
+    useGameStore.getState().removeDecor(0)
+    s = useGameStore.getState()
+    expect(s.farm.decor[0]).toBeNull()
+    expect(s.inventory.items.decor_tree).toBe(1)
   })
 })

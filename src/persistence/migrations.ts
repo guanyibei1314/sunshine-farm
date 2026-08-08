@@ -2,9 +2,26 @@
 
 import type { SaveGame } from '../game/types'
 import { makeFarm, makePens, makePlots, makeRanch } from '../game/initialState'
+import { DECOR_SLOT_COUNT } from '../game/config'
 
 const MIGRATIONS: Record<number, (save: Record<string, unknown>) => Record<string, unknown>> = {
-  // schemaVersion 1 为首个版本，暂无迁移；后续结构变更在此按版本追加
+  // v1 → v2：P2 新增 成就/每日任务/装饰位/繁殖冷却/统计字段
+  1: (save) => {
+    const stats = (save.stats ?? {}) as Record<string, unknown>
+    const farm = (save.farm ?? {}) as Record<string, unknown>
+    const pens = (Array.isArray((save.ranch as Record<string, unknown> | undefined)?.pens) ? (save.ranch as Record<string, unknown>).pens : []) as Array<Record<string, unknown>>
+    return {
+      ...save,
+      stats: { ...stats, cropsPlanted: 0, animalsFed: 0, itemsSold: 0 },
+      farm: { ...farm, decor: Array(DECOR_SLOT_COUNT).fill(null) },
+      achievements: { unlocked: [] },
+      dailyTasks: { dateKey: '', progress: {}, claimed: [] },
+      ranch: {
+        ...((save.ranch as Record<string, unknown> | undefined) ?? {}),
+        pens: pens.map((p) => (p.animal ? { ...p, animal: { ...(p.animal as Record<string, unknown>), breedCooldownAt: 0 } } : p)),
+      },
+    }
+  },
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -27,7 +44,7 @@ export function migrateSave(input: unknown): SaveGame {
 function mergeDefaults(input: Record<string, unknown>): SaveGame {
   const now = Date.now()
   const d = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     createdAt: now,
     updatedAt: now,
     lastSeenAt: now,
@@ -44,7 +61,9 @@ function mergeDefaults(input: Record<string, unknown>): SaveGame {
     },
     tutorial: { completed: false, skipped: false, step: 0 },
     settings: { vibration: true, sound: true, reducedMotion: false },
-    stats: { cropsHarvested: 0, productsCollected: 0, goldEarned: 0, stealsSucceeded: 0, catchesSucceeded: 0 },
+    stats: { cropsHarvested: 0, productsCollected: 0, goldEarned: 0, stealsSucceeded: 0, catchesSucceeded: 0, cropsPlanted: 0, animalsFed: 0, itemsSold: 0 },
+    achievements: { unlocked: [] },
+    dailyTasks: { dateKey: '', progress: {}, claimed: [] },
     pendingOfflineReport: null,
   }
   const merged = deepMerge(d, input) as unknown as SaveGame

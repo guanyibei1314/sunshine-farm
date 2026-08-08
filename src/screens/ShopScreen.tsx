@@ -2,16 +2,17 @@
 
 import { useState } from 'react'
 import { useGameStore } from '../store/gameStore'
-import { ANIMAL_TEMPLATES, CROP_TEMPLATES, ITEM_TEMPLATES } from '../game/catalogs'
+import { ANIMAL_TEMPLATES, CROP_TEMPLATES, DECOR_TEMPLATES, ITEM_TEMPLATES } from '../game/catalogs'
 import type { ItemId } from '../game/types'
 
-type Category = 'seeds' | 'items' | 'animals' | 'feed'
+type Category = 'seeds' | 'items' | 'animals' | 'feed' | 'decor'
 
 const CATS: Array<{ id: Category; label: string }> = [
   { id: 'seeds', label: '种子' },
   { id: 'items', label: '道具' },
   { id: 'animals', label: '幼崽' },
   { id: 'feed', label: '饲料' },
+  { id: 'decor', label: '装饰' },
 ]
 
 export function ShopScreen() {
@@ -112,6 +113,23 @@ export function ShopScreen() {
           onBuy={(n) => state.buyItem('feed', n)}
         />
       )}
+
+      {cat === 'decor' &&
+        DECOR_TEMPLATES.map((d) => (
+          <ItemRow
+            key={d.id}
+            emoji={d.emoji}
+            name={d.name}
+            sub={`${d.description} · 摆放在农场院子`}
+            price={d.price}
+            owned={state.inventory.items[d.id] ?? 0}
+            locked={false}
+            affordable={gold >= d.price}
+            qty={1}
+            onQty={() => undefined}
+            onBuy={() => state.buyItem(d.id, 1)}
+          />
+        ))}
     </div>
   )
 }

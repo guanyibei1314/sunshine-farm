@@ -76,8 +76,15 @@ export interface PlotState {
   crop: CropInstance | null
 }
 
+export interface DecorSlot {
+  itemId: EntityId
+  placedAt: UnixMs
+}
+
 export interface FarmState {
   plots: PlotState[]
+  /** 院子装饰位（P2 装饰系统），null = 空位 */
+  decor: Array<DecorSlot | null>
 }
 
 export interface AnimalInstance {
@@ -93,6 +100,8 @@ export interface AnimalInstance {
   cleanedAt: UnixMs | null
   manureProgress: number
   rngSeed: number
+  /** 繁殖冷却（P2 动物繁殖）：此时间前不能再次繁殖 */
+  breedCooldownAt: UnixMs
 }
 
 export interface PenState {
@@ -158,6 +167,23 @@ export interface OfflineReport {
   notes: string[]
 }
 
+export type AchievementId = string
+
+/** 每日任务类型（P2 成就与每日任务） */
+export type TaskType =
+  | 'plant-crops'
+  | 'water-crops'
+  | 'harvest-crops'
+  | 'collect-products'
+  | 'feed-animals'
+  | 'sell-items'
+
+export interface DailyTasksState {
+  dateKey: string
+  progress: Partial<Record<TaskType, number>>
+  claimed: TaskType[]
+}
+
 export interface SaveGame {
   schemaVersion: number
   createdAt: UnixMs
@@ -186,6 +212,13 @@ export interface SaveGame {
     goldEarned: number
     stealsSucceeded: number
     catchesSucceeded: number
+    cropsPlanted: number
+    animalsFed: number
+    itemsSold: number
   }
+  achievements: {
+    unlocked: AchievementId[]
+  }
+  dailyTasks: DailyTasksState
   pendingOfflineReport: OfflineReport | null
 }

@@ -8,8 +8,10 @@ import {
   getCropHarvestResult,
   getCropProgress,
   getCropStage,
+  placeDecor,
   plantCrop,
   removeCrop,
+  removeDecor,
   waterCrop,
 } from '../game/farmRules'
 import { NORMAL_CONFIG } from '../game/config'
@@ -136,6 +138,21 @@ describe('FR-108 铲除', () => {
     const cleared = removeCrop(plot)
     expect(cleared.crop).toBeNull()
     expect(cleared.id).toBe('plot-0')
+  })
+})
+
+describe('P2 装饰系统', () => {
+  it('摆放占用空位、移除放回、占用与越界拒绝', () => {
+    const farm = { plots: [], decor: Array(6).fill(null) }
+    const r1 = placeDecor(farm, 0, 'decor_tree', T0)
+    expect(r1.ok).toBe(true)
+    expect(r1.farm.decor[0]).toEqual({ itemId: 'decor_tree', placedAt: T0 })
+    expect(placeDecor(r1.farm, 0, 'decor_path', T0).reason).toBe('occupied')
+    expect(placeDecor(r1.farm, 99, 'decor_path', T0).reason).toBe('invalid-slot')
+    const removed = removeDecor(r1.farm, 0)
+    expect(removed.itemId).toBe('decor_tree')
+    expect(removed.farm.decor[0]).toBeNull()
+    expect(removeDecor(removed.farm, 0).itemId).toBeNull()
   })
 })
 

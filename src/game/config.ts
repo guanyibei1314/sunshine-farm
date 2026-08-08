@@ -58,6 +58,13 @@ export const EXP_WATER = 2
 export const EXP_FERTILIZE = 3
 export const EXP_CLEAN = 5
 
+/** P2 动物繁殖 */
+export const BREED_FEE_RATIO = 0.3 // 繁殖费用 = 幼崽价 × 30%
+export const BREED_COOLDOWN_FACTOR = 2 // 繁殖冷却 = 2 × 成长时长
+
+/** P2 装饰系统 */
+export const DECOR_SLOT_COUNT = 6
+
 /** 首次生成存档的随机种子兜底（正常流程由时间派生） */
 export function seedFromTime(now: number): number {
   return (Math.floor(now) ^ 0x9e3779b9) >>> 0

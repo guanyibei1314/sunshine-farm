@@ -47,7 +47,7 @@ function neighborWithMatureRadish(seed = 5): NeighborState {
     name: '阿土伯',
     avatar: '👨‍🌾',
     level: 8,
-    farm: { plots },
+    farm: { plots, decor: Array(6).fill(null) },
     ranch: { unlocked: true, pens: makePens(6, 6) },
     rngSeed: seed,
   }
@@ -70,6 +70,7 @@ function neighborWithAdultChicken(seed = 5): NeighborState {
     cleanedAt: null,
     manureProgress: 0,
     rngSeed: 0,
+    breedCooldownAt: 0,
   }
   pens[1].animal = {
     ...pens[0].animal!,
@@ -86,7 +87,7 @@ describe('FR-401 偷菜', () => {
     expect(r1.amount).toBe(1) // floor(4×0.3)=1，剩余 0
     // 冷却已过、作物已记录被偷的情况下再偷 → nothing-left
     const r2 = stealCrop(
-      { ...n, rngSeed: r1.nextSeed, farm: { plots: n.farm.plots.map((p, i) => (i === 0 ? r1.plot : p)) } },
+      { ...n, rngSeed: r1.nextSeed, farm: { plots: n.farm.plots.map((p, i) => (i === 0 ? r1.plot : p)), decor: n.farm.decor } },
       0,
       NOW,
       { ...r1.social, cooldowns: { stealReadyAt: 0, catchReadyAt: 0 } },
@@ -117,7 +118,7 @@ describe('FR-401 偷菜', () => {
       readyAt: NOW + 300_000,
       witherAt: NOW + 1_200_000,
     }
-    const n2 = { ...n, farm: { plots: growing } }
+    const n2 = { ...n, farm: { plots: growing, decor: n.farm.decor } }
     expect(stealCrop(n2, 2, NOW, social()).reason).toBe('not-mature')
   })
 
@@ -173,6 +174,7 @@ describe('FR-402 抓动物', () => {
       cleanedAt: null,
       manureProgress: 0,
       rngSeed: 0,
+      breedCooldownAt: 0,
     }
     const n2 = { ...n, ranch: { ...n.ranch, pens: baby } }
     expect(catchAnimal(n2, 0, NOW, social(), NORMAL_CONFIG).reason).toBe('not-adult')

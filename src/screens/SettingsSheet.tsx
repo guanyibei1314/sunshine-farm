@@ -20,8 +20,8 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
           onChange={(v) => state.setSettings({ vibration: v })}
         />
         <SettingRow
-          label="音效"
-          sub="音效资源本期未实现，保留开关供后续使用"
+          label="音效与音乐"
+          sub="Web Audio 合成音效与背景音乐（无需素材）"
           checked={state.settings.sound}
           onChange={(v) => state.setSettings({ sound: v })}
         />

@@ -32,6 +32,7 @@ test('离线报告只展示一次，刷新不重复发奖', async ({ page }) => 
         },
         ...makePlots(12, 12).slice(1),
       ],
+      decor: Array(6).fill(null),
     },
   })
   // 只注入一次：刷新时保留游戏自己保存的进度（含已消费的报告）
@@ -53,12 +54,11 @@ test('离线报告只展示一次，刷新不重复发奖', async ({ page }) => 
   await report.getByRole('button', { name: '知道了' }).click()
   await expect(report).not.toBeVisible()
 
-  // 成熟作物可收获，金币不变（无重复发奖）
-  const goldBefore = await page.getByLabel(/金币/).textContent()
+  // 成熟作物可收获；金币 300 + 30（成就：第一次收获，仅一次）
   await page.getByRole('button', { name: '白萝卜地块' }).click()
   await page.getByRole('button', { name: /收获 ×/ }).click()
-  const goldAfter = await page.getByLabel(/金币/).textContent()
-  expect(goldAfter).toBe(goldBefore) // 收获加的是作物不是金币
+  await expect(page.getByText('🪙330')).toBeVisible()
+  await page.keyboard.press('Escape')
 
   // 刷新后：不再弹离线报告
   await page.reload()

@@ -3,7 +3,7 @@
 
 import type { StoreApi } from 'zustand'
 import type { GameStore, Toast } from './gameStore'
-import type { EntityId, GameMode, ItemId, PlotState, SaveGame } from '../game/types'
+import type { EntityId, GameMode, ItemId, PlotState, SaveGame, TaskType } from '../game/types'
 import type { FeedType } from '../game/ranchRules'
 import { ANIMAL_BY_ID, CROP_BY_ID, ITEM_META } from '../game/catalogs'
 import { getRuntimeConfig, seedFromTime, EXP_CLEAN, EXP_FERTILIZE, EXP_WATER } from '../game/config'
@@ -13,11 +13,15 @@ import {
   clearWeed,
   fertilizeCrop,
   getCropHarvestResult,
+  placeDecor,
   plantCrop,
   removeCrop,
+  removeDecor,
   waterCrop,
 } from '../game/farmRules'
 import {
+  breedAnimals,
+  checkBreedable,
   cleanAnimal,
   collectProducts,
   createAnimal,
@@ -26,7 +30,9 @@ import {
 } from '../game/ranchRules'
 import { addItems, applyExperience, canAfford, getLevelUpRewards, removeItems } from '../game/economyRules'
 import { catchAnimal as catchNeighborAnimal, generateNeighbors, stealCrop as stealFromNeighbor } from '../game/socialRules'
+import { bumpTask, checkAchievements, claimTask as claimDailyTask } from '../game/questRules'
 import { calculateOfflineChanges } from '../game/offlineEngine'
+import { playSfx, setSoundEnabled, startBgm, stopBgm, type SfxName } from '../audio/sfx'
 import { loadSave, persistSave, SAVE_KEY, BACKUP_KEY } from '../persistence/storage'
 import { migrateSave } from '../persistence/migrations'
 import { sanitizeSave } from '../persistence/validation'
@@ -50,6 +56,14 @@ const CATCH_FAIL_REASONS: Record<string, string> = {
   'not-adult': '动物还未成年',
   'severe-hungry': '动物快饿跑了，先放过它吧',
   protected: '邻居要保留最低数量的动物',
+}
+
+const BREED_FAIL_REASONS: Record<string, string> = {
+  empty: '这个栏位没有动物',
+  'not-adult': '动物还未成年，不能繁殖',
+  cooldown: '这只动物刚繁殖过，还在休息',
+  'no-mate': '还需要一只成年同类配对',
+  'no-space': '没有空闲栏位安放幼崽',
 }
 
 function initialMode(): GameMode {
@@ -84,6 +98,10 @@ export interface GameActions {
   removeAnimal(penId: string): void
   stealCrop(neighborId: string, plotIndex: number): void
   catchAnimal(neighborId: string, penIndex: number): void
+  claimTask(taskId: TaskType): void
+  breed(penId: string): void
+  placeDecor(slotIndex: number, itemId: ItemId): void
+  removeDecor(slotIndex: number): void
   dismissReport(): void
   setSettings(patch: Partial<SaveGame['settings']>): void
   setRuntimeMode(mode: GameMode): void
@@ -145,8 +163,31 @@ export function createActions(set: SetFn, get: GetFn): GameActions {
     }
   }
 
-  function toast(msg: string, kind: Toast['kind'] = 'info'): void {
+  /** 飘字 + 对应音效（P2：音效开关由 settings.sound 控制） */
+  function toast(msg: string, kind: Toast['kind'] = 'info', sfx?: SfxName): void {
     get().showToast(msg, kind)
+    playSfx(sfx ?? (kind === 'warn' ? 'warn' : kind === 'success' ? 'collect' : 'click'))
+  }
+
+  /** P2 成就与每日任务：事件后统一结算（新成就自动发奖 + 任务进度累积） */
+  function questEvents(s: GameStore, event: TaskType | null): void {
+    const ach = checkAchievements(s)
+    const patch: Partial<GameStore> = {}
+    if (ach.newly.length > 0) {
+      patch.achievements = { unlocked: [...(s.achievements?.unlocked ?? []), ...ach.newly.map((a) => a.id)] }
+      patch.player = { ...s.player, gold: s.player.gold + ach.gold }
+    }
+    if (event) {
+      const tasks = bumpTask(s.dailyTasks, s.now, event)
+      if (tasks !== s.dailyTasks) patch.dailyTasks = tasks
+    }
+    if (Object.keys(patch).length === 0) return
+    set(patch)
+    if (ach.newly.length > 0) {
+      const names = ach.newly.map((a) => `${a.emoji}${a.name}`).join('、')
+      toast(`🏆 成就达成：${names}（+${ach.gold} 金币）`, 'success', 'levelup')
+      vibrate(20)
+    }
   }
 
   /** 经验结算 + 升级奖励 + 牧场解锁赠礼（FR-200/303）。 */
@@ -171,8 +212,10 @@ export function createActions(set: SetFn, get: GetFn): GameActions {
       patch.ranch = { unlocked: true, pens: s.ranch.pens.map((p) => (p.index === 0 ? { ...p, animal: created.animal } : p)) }
       patch.inventory = addItems(s.inventory, 'feed', 3)
       patch.rngSeed = created.nextSeed
+      toast('🎁 牧场解锁！已赠送 1 只鸡幼崽和饲料', 'success', 'levelup')
       return { patch, leveledUp: true, ranchJustUnlocked: true }
     }
+    toast(`🎉 升级到 Lv.${res.level}！`, 'success', 'levelup')
     return { patch, leveledUp: true, ranchJustUnlocked: false }
   }
 
@@ -255,10 +298,12 @@ export function createActions(set: SetFn, get: GetFn): GameActions {
         inventory: seedResult.inventory,
         rngSeed: nextSeed,
         tutorial,
+        stats: { ...s.stats, cropsPlanted: s.stats.cropsPlanted + 1 },
         updatedAt: s.now,
       })
+      questEvents(get(), 'plant-crops')
       persistSave(toSaveGame(get()))
-      toast(`种下了${template.emoji}${template.name}`, 'success')
+      toast(`种下了${template.emoji}${template.name}`, 'success', 'plant')
       vibrate(15)
     },
 
@@ -271,8 +316,9 @@ export function createActions(set: SetFn, get: GetFn): GameActions {
       updatePlot(plotId, () => ({ ...plot, crop: res.crop }))
       const exp = grantExp(get(), EXP_WATER)
       set(exp.patch)
+      questEvents(get(), 'water-crops')
       persistSave(toSaveGame(get()))
-      toast('浇水完成，成熟更快了', 'success')
+      toast('浇水完成，成熟更快了', 'success', 'water')
     },
 
     fertilize: (plotId) => {
@@ -289,6 +335,7 @@ export function createActions(set: SetFn, get: GetFn): GameActions {
       updatePlot(plotId, () => ({ ...plot, crop: res.crop }))
       const exp = grantExp(get(), EXP_FERTILIZE)
       set({ ...exp.patch, inventory: item.inventory })
+      questEvents(get(), null)
       persistSave(toSaveGame(get()))
       toast('施肥完成，产量 +25%', 'success')
     },
@@ -331,8 +378,9 @@ export function createActions(set: SetFn, get: GetFn): GameActions {
         stats: { ...s.stats, cropsHarvested: s.stats.cropsHarvested + 1 },
         updatedAt: s.now,
       })
+      questEvents(get(), 'harvest-crops')
       persistSave(toSaveGame(get()))
-      toast(`收获 ${template.emoji}×${result.yieldAmount}${exp.leveledUp ? '，升级了！' : ''}`, 'success')
+      toast(`收获 ${template.emoji}×${result.yieldAmount}`, 'success', exp.leveledUp ? 'levelup' : 'harvest')
       vibrate(15)
     },
 
@@ -372,11 +420,12 @@ export function createActions(set: SetFn, get: GetFn): GameActions {
       set({
         player: { ...s.player, gold: s.player.gold + meta.sellPrice * actual },
         inventory: item.inventory,
-        stats: { ...s.stats, goldEarned: s.stats.goldEarned + meta.sellPrice * actual },
+        stats: { ...s.stats, goldEarned: s.stats.goldEarned + meta.sellPrice * actual, itemsSold: s.stats.itemsSold + actual },
         updatedAt: s.now,
       })
+      questEvents(get(), 'sell-items')
       persistSave(toSaveGame(get()))
-      toast(`出售 ${meta.name}×${actual}，获得 ${meta.sellPrice * actual} 金币`, 'success')
+      toast(`出售 ${meta.name}×${actual}，获得 ${meta.sellPrice * actual} 金币`, 'success', 'coin')
     },
 
     buyAnimal: (animalId) => {
@@ -397,7 +446,7 @@ export function createActions(set: SetFn, get: GetFn): GameActions {
         updatedAt: s.now,
       })
       persistSave(toSaveGame(get()))
-      toast(`购入 ${template.emoji}${template.name} 幼崽`, 'success')
+      toast(`购入 ${template.emoji}${template.name} 幼崽`, 'success', 'coin')
       vibrate(15)
     },
 
@@ -423,8 +472,10 @@ export function createActions(set: SetFn, get: GetFn): GameActions {
       set({
         ranch: { ...s.ranch, pens: s.ranch.pens.map((p) => (p.id === penId ? { ...p, animal: res.animal } : p)) },
         inventory: item.inventory,
+        stats: { ...s.stats, animalsFed: s.stats.animalsFed + 1 },
         updatedAt: s.now,
       })
+      questEvents(get(), 'feed-animals')
       persistSave(toSaveGame(get()))
       toast(feed.kind === 'crop' ? `喂食 ${CROP_BY_ID[feed.cropId].name}，成长加速！` : '喂食完成', 'success')
     },
@@ -442,6 +493,7 @@ export function createActions(set: SetFn, get: GetFn): GameActions {
         ...grantExp(get(), EXP_CLEAN).patch,
         updatedAt: s.now,
       })
+      questEvents(get(), null)
       persistSave(toSaveGame(get()))
       toast('清理完成，产量恢复', 'success')
     },
@@ -463,10 +515,12 @@ export function createActions(set: SetFn, get: GetFn): GameActions {
         stats: { ...s.stats, productsCollected: s.stats.productsCollected + res.productAmount },
         updatedAt: s.now,
       })
+      questEvents(get(), 'collect-products')
       persistSave(toSaveGame(get()))
       toast(
         `收取 ${template.productEmoji}×${res.productAmount}${res.fertilizerAmount > 0 ? ` + 💩×${res.fertilizerAmount}` : ''}`,
         'success',
+        'collect',
       )
       if (res.becameDirty) toast('动物变脏了，清理后可恢复产量', 'warn')
       vibrate(15)
@@ -508,6 +562,7 @@ export function createActions(set: SetFn, get: GetFn): GameActions {
           ),
         },
       }))
+      questEvents(get(), null)
       persistSave(toSaveGame(get()))
       toast(`偷到 ${crop ? CROP_BY_ID[crop.cropId].name : ''}×${res.amount}`, 'success')
       vibrate(15)
@@ -535,9 +590,62 @@ export function createActions(set: SetFn, get: GetFn): GameActions {
         stats: { ...cur.stats, catchesSucceeded: cur.stats.catchesSucceeded + 1 },
         updatedAt: s.now,
       }))
+      questEvents(get(), null)
       persistSave(toSaveGame(get()))
       toast(`抓到了一只${res.animal ? ANIMAL_BY_ID[res.animal.animalId].name : ''}！`, 'success')
       vibrate(20)
+    },
+
+    claimTask: (taskId) => {
+      const s = settle()
+      const res = claimDailyTask(s.dailyTasks, s.now, taskId)
+      if (!res.ok) return toast('任务还未完成或已领取', 'warn')
+      set({
+        dailyTasks: res.tasks,
+        player: { ...s.player, gold: s.player.gold + res.gold },
+        updatedAt: s.now,
+      })
+      persistSave(toSaveGame(get()))
+      toast(`任务完成，领取 ${res.gold} 金币`, 'success', 'coin')
+    },
+
+    breed: (penId) => {
+      const s = settle()
+      const config = getRuntimeConfig(s.runtimeMode)
+      const check = checkBreedable(s.ranch, penId, s.now)
+      if (!check.ok) return toast(BREED_FAIL_REASONS[check.reason] ?? check.reason, 'warn')
+      if (!canAfford(s.player.gold, check.fee, 1)) return toast(`繁殖需要 ${check.fee} 金币`, 'warn')
+      const res = breedAnimals(s.ranch, penId, s.now, config, s.rngSeed)
+      if (!res.ok) return toast(BREED_FAIL_REASONS[res.reason] ?? res.reason, 'warn')
+      set({
+        ranch: res.ranch,
+        player: { ...s.player, gold: s.player.gold - res.fee },
+        rngSeed: res.nextSeed,
+        updatedAt: s.now,
+      })
+      persistSave(toSaveGame(get()))
+      toast(`繁殖成功！新${ANIMAL_BY_ID[res.baby.animalId].name}幼崽入住（-${res.fee} 金币）`, 'success', 'collect')
+      vibrate(20)
+    },
+
+    placeDecor: (slotIndex, itemId) => {
+      const s = settle()
+      if ((s.inventory.items[itemId] ?? 0) <= 0) return toast('仓库里没有这件装饰', 'warn')
+      const res = placeDecor(s.farm, slotIndex, itemId, s.now)
+      if (!res.ok) return toast(res.reason === 'occupied' ? '这个位置已经有装饰了' : '无效位置', 'warn')
+      const item = removeItems(s.inventory, itemId, 1)
+      set({ farm: res.farm, inventory: item.inventory, updatedAt: s.now })
+      persistSave(toSaveGame(get()))
+      toast(`摆好了${ITEM_META[itemId].name}`, 'success', 'plant')
+    },
+
+    removeDecor: (slotIndex) => {
+      const s = settle()
+      const res = removeDecor(s.farm, slotIndex)
+      if (!res.itemId) return
+      set({ farm: res.farm, inventory: addItems(s.inventory, res.itemId, 1), updatedAt: s.now })
+      persistSave(toSaveGame(get()))
+      toast('装饰已收回仓库', 'info')
     },
 
     dismissReport: () => {
@@ -546,7 +654,14 @@ export function createActions(set: SetFn, get: GetFn): GameActions {
     },
 
     setSettings: (patch) => {
-      set({ settings: { ...get().settings, ...patch } })
+      const next = { ...get().settings, ...patch }
+      set({ settings: next })
+      if (patch.sound !== undefined) {
+        setSoundEnabled(next.sound)
+        if (next.sound) startBgm()
+        else stopBgm()
+      }
+      persistSave(toSaveGame(get()))
     },
 
     setRuntimeMode: (mode) => {

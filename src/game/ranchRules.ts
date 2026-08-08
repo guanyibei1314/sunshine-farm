@@ -7,9 +7,12 @@ import type {
   GameRuntimeConfig,
   EntityId,
   PenState,
+  RanchState,
 } from './types'
 import { ANIMAL_BY_ID } from './catalogs'
 import {
+  BREED_COOLDOWN_FACTOR,
+  BREED_FEE_RATIO,
   CLEAN_COOLDOWN_MS,
   DIRTY_AFTER_CYCLES,
   DIRTY_YIELD_PENALTY,
@@ -177,6 +180,7 @@ export function createAnimal(input: NewAnimalInput): { animal: AnimalInstance; n
       cleanedAt: null,
       manureProgress: 0,
       rngSeed: input.seed,
+      breedCooldownAt: 0,
     },
     nextSeed: (input.seed * 1103515245 + 12345) >>> 0,
   }
@@ -185,4 +189,58 @@ export function createAnimal(input: NewAnimalInput): { animal: AnimalInstance; n
 /** 主动移除动物（FR-207）：不返还成本；有未领取产物时调用方需额外提示。 */
 export function removeAnimal(pen: PenState): PenState {
   return { ...pen, animal: null }
+}
+
+/** P2 动物繁殖：两只成年同种 + 空闲栏位 + 冷却结束 → 产幼崽。
+ *  父母进入繁殖冷却；费用 = 幼崽价 × BREED_FEE_RATIO。 */
+export interface BreedCheck {
+  ok: boolean
+  reason: string
+  matePenId: string | null
+  freePenId: string | null
+  fee: number
+}
+
+export function checkBreedable(ranch: RanchState, penId: string, now: number): BreedCheck {
+  const pen = ranch.pens.find((p) => p.id === penId)
+  const animal = pen?.animal
+  if (!animal) return { ok: false, reason: 'empty', matePenId: null, freePenId: null, fee: 0 }
+  const template = ANIMAL_BY_ID[animal.animalId]
+  if (getAnimalAgeStage(animal, template, now) !== 'adult') return { ok: false, reason: 'not-adult', matePenId: null, freePenId: null, fee: 0 }
+  if (now < animal.breedCooldownAt) return { ok: false, reason: 'cooldown', matePenId: null, freePenId: null, fee: 0 }
+
+  const mate = ranch.pens.find(
+    (p) => p.id !== penId && p.animal !== null && p.animal.animalId === animal.animalId && now >= p.animal.breedCooldownAt && getAnimalAgeStage(p.animal, template, now) === 'adult',
+  )
+  if (!mate?.animal) return { ok: false, reason: 'no-mate', matePenId: null, freePenId: null, fee: 0 }
+  const freePen = ranch.pens.find((p) => p.unlocked && p.animal === null)
+  if (!freePen) return { ok: false, reason: 'no-space', matePenId: mate.id, freePenId: null, fee: 0 }
+  return { ok: true, reason: 'ok', matePenId: mate.id, freePenId: freePen.id, fee: Math.max(1, Math.round(template.babyCost * BREED_FEE_RATIO)) }
+}
+
+export interface BreedResult {
+  ranch: RanchState
+  baby: AnimalInstance
+  fee: number
+  ok: boolean
+  reason: string
+  nextSeed: number
+}
+
+export function breedAnimals(ranch: RanchState, penId: string, now: number, config: GameRuntimeConfig, seed: number): BreedResult {
+  const check = checkBreedable(ranch, penId, now)
+  if (!check.ok || !check.freePenId || !check.matePenId) {
+    return { ranch, baby: null as never, fee: check.fee, ok: false, reason: check.reason, nextSeed: seed }
+  }
+  const parent = ranch.pens.find((p) => p.id === penId)!.animal!
+  const cooldown = now + realMs(ANIMAL_BY_ID[parent.animalId].growDurationMs * BREED_COOLDOWN_FACTOR, config)
+  const created = createAnimal({ animalId: parent.animalId, now, config, seed })
+  const pens = ranch.pens.map((p) => {
+    if (p.id === penId || p.id === check.matePenId) {
+      return p.animal ? { ...p, animal: { ...p.animal, breedCooldownAt: cooldown } } : p
+    }
+    if (p.id === check.freePenId) return { ...p, animal: created.animal }
+    return p
+  })
+  return { ranch: { ...ranch, pens }, baby: created.animal, fee: check.fee, ok: true, reason: 'ok', nextSeed: created.nextSeed }
 }

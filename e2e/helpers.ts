@@ -13,7 +13,7 @@ export function makeSave(overrides: Partial<SaveGame> = {}): SaveGame {
     runtimeMode: 'fast',
     player: { name: '我', level: 1, exp: 0, gold: 300 },
     inventory: { items: { radish: 6, fertilizer: 1, pesticide: 2, feed: 4 } },
-    farm: { plots: makePlots(12, 12) },
+    farm: { plots: makePlots(12, 12), decor: Array(6).fill(null) },
     ranch: { unlocked: false, pens: makePens(6, 6) },
     social: {
       neighbors: [],
@@ -22,7 +22,9 @@ export function makeSave(overrides: Partial<SaveGame> = {}): SaveGame {
     },
     tutorial: { completed: false, skipped: false, step: 0 },
     settings: { vibration: false, sound: false, reducedMotion: false },
-    stats: { cropsHarvested: 0, productsCollected: 0, goldEarned: 0, stealsSucceeded: 0, catchesSucceeded: 0 },
+    achievements: { unlocked: [] },
+    dailyTasks: { dateKey: '', progress: {}, claimed: [] },
+    stats: { cropsHarvested: 0, productsCollected: 0, goldEarned: 0, stealsSucceeded: 0, catchesSucceeded: 0, cropsPlanted: 0, animalsFed: 0, itemsSold: 0 },
     pendingOfflineReport: null,
     ...overrides,
   }

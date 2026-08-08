@@ -1,6 +1,6 @@
 /** 农场规则（FR-101 ~ FR-108）。全部为纯函数，`now` 由调用方传入。 */
 
-import type { CropInstance, CropStage, CropTemplate, GameRuntimeConfig, PlotState } from './types'
+import type { CropInstance, CropStage, CropTemplate, FarmState, GameRuntimeConfig, PlotState } from './types'
 import { CROP_BY_ID } from './catalogs'
 import {
   FERTILIZE_YIELD_BONUS,
@@ -150,4 +150,29 @@ export function getCropHarvestResult(crop: CropInstance, template: CropTemplate,
 /** 铲除（FR-108）：清空地块，不返还资源。 */
 export function removeCrop(plot: PlotState): PlotState {
   return { ...plot, crop: null }
+}
+
+/** P2 装饰系统：摆放到院子装饰位（纯装饰，不占地块）。 */
+export interface DecorResult {
+  farm: FarmState
+  ok: boolean
+  reason: string
+}
+
+export function placeDecor(farm: FarmState, slotIndex: number, itemId: string, now: number): DecorResult {
+  const slot = farm.decor[slotIndex]
+  if (slotIndex < 0 || slotIndex >= farm.decor.length) return { farm, ok: false, reason: 'invalid-slot' }
+  if (slot !== null) return { farm, ok: false, reason: 'occupied' }
+  const decor = [...farm.decor]
+  decor[slotIndex] = { itemId, placedAt: now }
+  return { farm: { ...farm, decor }, ok: true, reason: 'ok' }
+}
+
+/** 移除装饰：放回仓库（道具不丢失）。返回被移除的 itemId。 */
+export function removeDecor(farm: FarmState, slotIndex: number): { farm: FarmState; itemId: string | null } {
+  const slot = farm.decor[slotIndex]
+  if (!slot) return { farm, itemId: null }
+  const decor = [...farm.decor]
+  decor[slotIndex] = null
+  return { farm: { ...farm, decor }, itemId: slot.itemId }
 }

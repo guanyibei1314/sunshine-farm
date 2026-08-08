@@ -15,6 +15,7 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
   { id: 'crop', label: '作物' },
   { id: 'product', label: '动物产物' },
   { id: 'item', label: '种子/道具' },
+  { id: 'decor', label: '装饰' },
 ]
 
 export function InventoryScreen({ onClose }: { onClose: () => void }) {

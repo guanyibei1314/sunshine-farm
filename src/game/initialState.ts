@@ -1,6 +1,7 @@
 /** 初始状态（PROJECT_SPEC.md §15）。 */
 
 import type { FarmState, PlotState, RanchState, SaveGame } from './types'
+import { DECOR_SLOT_COUNT } from './config'
 
 export const TOTAL_PLOTS = 12
 export const INITIAL_UNLOCKED_PLOTS = 6
@@ -26,7 +27,7 @@ export function makePens(count: number, unlocked: number): RanchState['pens'] {
 }
 
 export function makeFarm(): FarmState {
-  return { plots: makePlots(TOTAL_PLOTS, INITIAL_UNLOCKED_PLOTS) }
+  return { plots: makePlots(TOTAL_PLOTS, INITIAL_UNLOCKED_PLOTS), decor: Array(DECOR_SLOT_COUNT).fill(null) }
 }
 
 export function makeRanch(): RanchState {
@@ -35,7 +36,7 @@ export function makeRanch(): RanchState {
 
 export function createSave(now: number, rngSeed: number, runtimeMode: SaveGame['runtimeMode'] = 'normal'): SaveGame {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     createdAt: now,
     updatedAt: now,
     lastSeenAt: now,
@@ -52,7 +53,18 @@ export function createSave(now: number, rngSeed: number, runtimeMode: SaveGame['
     },
     tutorial: { completed: false, skipped: false, step: 0 },
     settings: { vibration: true, sound: true, reducedMotion: false },
-    stats: { cropsHarvested: 0, productsCollected: 0, goldEarned: 0, stealsSucceeded: 0, catchesSucceeded: 0 },
+    stats: {
+      cropsHarvested: 0,
+      productsCollected: 0,
+      goldEarned: 0,
+      stealsSucceeded: 0,
+      catchesSucceeded: 0,
+      cropsPlanted: 0,
+      animalsFed: 0,
+      itemsSold: 0,
+    },
+    achievements: { unlocked: [] },
+    dailyTasks: { dateKey: '', progress: {}, claimed: [] },
     pendingOfflineReport: null,
   }
 }

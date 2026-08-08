@@ -5,6 +5,7 @@ import { useGameStore } from '../store/gameStore'
 import { toSaveGame } from '../store/actions'
 import { getRuntimeConfig } from '../game/config'
 import { persistSave } from '../persistence/storage'
+import { unlockAudio, startBgm } from '../audio/sfx'
 import { TopStatusBar } from '../components/TopStatusBar'
 import { BottomNav } from '../components/BottomNav'
 import { ToastHost } from '../components/Toast'
@@ -13,6 +14,7 @@ import { RanchScreen } from '../screens/RanchScreen'
 import { ShopScreen } from '../screens/ShopScreen'
 import { NeighborsScreen } from '../screens/NeighborsScreen'
 import { InventoryScreen } from '../screens/InventoryScreen'
+import { QuestSheet } from '../screens/QuestSheet'
 import { SettingsSheet } from '../screens/SettingsSheet'
 import { OfflineReportModal } from '../screens/OfflineReportModal'
 import { TutorialOverlay } from '../screens/TutorialOverlay'
@@ -23,7 +25,22 @@ export function App() {
   const [tab, setTab] = useState<Tab>('farm')
   const [showInventory, setShowInventory] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
+  const [showQuests, setShowQuests] = useState(false)
   const runtimeMode = useGameStore((s) => s.runtimeMode)
+
+  // 音效：首次用户交互解锁 AudioContext，并按设置播放 BGM（P2）
+  useEffect(() => {
+    const unlock = () => {
+      unlockAudio()
+      if (useGameStore.getState().settings.sound) startBgm()
+    }
+    window.addEventListener('pointerdown', unlock, { once: true })
+    window.addEventListener('keydown', unlock, { once: true })
+    return () => {
+      window.removeEventListener('pointerdown', unlock)
+      window.removeEventListener('keydown', unlock)
+    }
+  }, [])
 
   // 启动 + 页面生命周期结算（§24.2）
   useEffect(() => {
@@ -77,7 +94,11 @@ export function App() {
 
   return (
     <div className="app-shell">
-      <TopStatusBar onOpenInventory={() => setShowInventory(true)} onOpenSettings={() => setShowSettings(true)} />
+      <TopStatusBar
+        onOpenInventory={() => setShowInventory(true)}
+        onOpenSettings={() => setShowSettings(true)}
+        onOpenQuests={() => setShowQuests(true)}
+      />
       <main className="content">
         {tab === 'farm' && (
           <>
@@ -91,6 +112,7 @@ export function App() {
       </main>
       <BottomNav tab={tab} onChange={setTab} />
       {showInventory && <InventoryScreen onClose={() => setShowInventory(false)} />}
+      <QuestSheet open={showQuests} onClose={() => setShowQuests(false)} />
       <SettingsSheet open={showSettings} onClose={() => setShowSettings(false)} />
       <OfflineReportModal />
       <ToastHost />

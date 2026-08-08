@@ -2,6 +2,8 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+  breedAnimals,
+  checkBreedable,
   cleanAnimal,
   collectProducts,
   createAnimal,
@@ -12,6 +14,7 @@ import {
   isHungry,
   isSeverelyHungry,
 } from '../game/ranchRules'
+import { makePens } from '../game/initialState'
 import { NORMAL_CONFIG } from '../game/config'
 import { ANIMAL_BY_ID } from '../game/catalogs'
 import type { AnimalInstance } from '../game/types'
@@ -33,6 +36,7 @@ function adultChicken(now = T0): AnimalInstance {
     cleanedAt: null,
     manureProgress: 0,
     rngSeed: 1,
+    breedCooldownAt: 0,
   }
 }
 
@@ -139,6 +143,59 @@ describe('FR-205 产出', () => {
   it('未成年的动物不产出', () => {
     const { animal } = createAnimal({ animalId: 'chicken', now: T0, config: NORMAL_CONFIG, seed: 7 })
     expect(getCollectableCycles(animal, CHICKEN, T0 + 5 * 60_000, NORMAL_CONFIG)).toBe(0)
+  })
+})
+
+describe('P2 动物繁殖', () => {
+  function twoAdultChickens(): ReturnType<typeof makePens> {
+    const pens = makePens(6, 6)
+    pens[0].animal = adultChicken()
+    pens[1].animal = { ...adultChicken(), instanceId: 'a2' }
+    return pens
+  }
+
+  it('两只成年同种 + 空闲栏位 → 可繁殖，费用 = 幼崽价 ×30%', () => {
+    const pens = twoAdultChickens()
+    const ranch = { unlocked: true, pens }
+    const c = checkBreedable(ranch, 'pen-0', T0)
+    expect(c.ok).toBe(true)
+    expect(c.matePenId).toBe('pen-1')
+    expect(c.freePenId).toBe('pen-2')
+    expect(c.fee).toBe(Math.round(CHICKEN.babyCost * 0.3))
+  })
+
+  it('繁殖成功：幼崽入空闲栏位，父母进入冷却', () => {
+    const ranch = { unlocked: true, pens: twoAdultChickens() }
+    const r = breedAnimals(ranch, 'pen-0', T0, NORMAL_CONFIG, 99)
+    expect(r.ok).toBe(true)
+    expect(r.ranch.pens[2].animal?.animalId).toBe('chicken')
+    expect(r.ranch.pens[2].animal?.adultAt).toBeGreaterThan(T0) // 幼崽
+    const cooldown = T0 + CHICKEN.growDurationMs * 2
+    expect(r.ranch.pens[0].animal!.breedCooldownAt).toBe(cooldown)
+    expect(r.ranch.pens[1].animal!.breedCooldownAt).toBe(cooldown)
+    // 冷却期内不能再繁殖
+    expect(checkBreedable(r.ranch, 'pen-0', T0 + 1).reason).toBe('cooldown')
+  })
+
+  it('缺配对/未成年/空栏位均拒绝', () => {
+    // 只有 1 只成年 → no-mate
+    const onePen = makePens(6, 6)
+    onePen[0].animal = adultChicken()
+    expect(checkBreedable({ unlocked: true, pens: onePen }, 'pen-0', T0).reason).toBe('no-mate')
+    // 幼崽不能繁殖
+    const { animal: baby } = createAnimal({ animalId: 'chicken', now: T0, config: NORMAL_CONFIG, seed: 1 })
+    const pensWithBaby = makePens(6, 6)
+    pensWithBaby[0].animal = baby
+    pensWithBaby[1].animal = { ...adultChicken(), instanceId: 'a2' }
+    expect(checkBreedable({ unlocked: true, pens: pensWithBaby }, 'pen-0', T0).reason).toBe('not-adult')
+    // 空栏位
+    const pensEmpty = makePens(6, 0) // 0 个解锁栏位
+    expect(checkBreedable({ unlocked: true, pens: pensEmpty }, 'pen-0', T0).reason).toBe('empty')
+  })
+
+  it('栏位满时提示 no-space', () => {
+    const pens = twoAdultChickens().map((p, i) => (i >= 2 ? { ...p, animal: { ...adultChicken(), instanceId: `a${i}` } } : p))
+    expect(checkBreedable({ unlocked: true, pens }, 'pen-0', T0).reason).toBe('no-space')
   })
 })
 

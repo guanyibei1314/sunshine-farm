@@ -5,7 +5,7 @@ import { useGameStore } from '../store/gameStore'
 import { getAnimalView } from '../game/selectors'
 import { ANIMAL_BY_ID, ANIMAL_TEMPLATES, CROP_TEMPLATES } from '../game/catalogs'
 import { getRuntimeConfig } from '../game/config'
-import { getAnimalAgeStage } from '../game/ranchRules'
+import { checkBreedable, getAnimalAgeStage } from '../game/ranchRules'
 import { PEN_UNLOCK_LEVELS } from '../game/economyRules'
 import type { AnimalInstance } from '../game/types'
 import { BottomSheet } from '../components/BottomSheet'
@@ -22,6 +22,7 @@ export function RanchScreen() {
   const selectedPen = selectedId ? state.ranch.pens.find((p) => p.id === selectedId) ?? null : null
   const selectedAnimal = selectedPen?.animal ?? null
   const view = selectedAnimal ? getAnimalView(state.ranch, selectedPen!.index, state.now, config) : null
+  const breedInfo = selectedPen ? checkBreedable(state.ranch, selectedPen.id, state.now) : null
 
   if (!state.ranch.unlocked) {
     return (
@@ -175,7 +176,27 @@ export function RanchScreen() {
                       🧺 收取产物
                     </button>
                   )}
+                  {breedInfo?.ok && (
+                    <button
+                      className="btn btn-sm"
+                      style={{ background: 'var(--green-light)' }}
+                      disabled={state.player.gold < breedInfo.fee}
+                      aria-label="繁殖"
+                      onClick={() => state.breed(selectedPen.id)}
+                    >
+                      💞 繁殖（🪙{breedInfo.fee}）
+                    </button>
+                  )}
                 </div>
+                {breedInfo && !breedInfo.ok && breedInfo.reason === 'no-mate' && (
+                  <p className="muted">还需要一只成年同类即可繁殖</p>
+                )}
+                {breedInfo && !breedInfo.ok && breedInfo.reason === 'no-space' && (
+                  <p className="muted">需要空闲栏位才能繁殖</p>
+                )}
+                {breedInfo && !breedInfo.ok && breedInfo.reason === 'cooldown' && (
+                  <p className="muted">这只动物刚繁殖过，休息中</p>
+                )}
                 <div className="sheet-actions">
                   <button className="btn btn-danger grow" onClick={() => setConfirmRemove(true)}>
                     放归田野

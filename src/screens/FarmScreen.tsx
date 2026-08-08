@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import { useGameStore } from '../store/gameStore'
 import { getPlotView } from '../game/selectors'
-import { CROP_BY_ID, CROP_TEMPLATES } from '../game/catalogs'
+import { CROP_BY_ID, CROP_TEMPLATES, DECOR_TEMPLATES } from '../game/catalogs'
 import { PLOT_UNLOCK_LEVELS } from '../game/economyRules'
 import { BottomSheet } from '../components/BottomSheet'
 import { ConfirmSheet } from '../components/ConfirmSheet'
@@ -23,6 +23,7 @@ export function FarmScreen() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [confirmTill, setConfirmTill] = useState(false)
   const [selectedSeed, setSelectedSeed] = useState<string>('radish')
+  const [decorSlot, setDecorSlot] = useState<number | null>(null)
 
   const now = state.now
   const selectedPlot = selectedId ? state.farm.plots.find((p) => p.id === selectedId) ?? null : null
@@ -96,6 +97,81 @@ export function FarmScreen() {
           )
         })}
       </div>
+
+      {/* 院子装饰（P2 装饰系统） */}
+      <h2 className="screen-title" style={{ marginTop: 18 }}>
+        我的院子
+      </h2>
+      <div className="grid-pens" style={{ gridTemplateColumns: 'repeat(6, 1fr)', gap: 6 }}>
+        {state.farm.decor.map((slot, i) => {
+          const template = slot ? DECOR_TEMPLATES.find((d) => d.id === slot.itemId) : null
+          return (
+            <button
+              key={i}
+              className="mini-plot"
+              style={slot ? undefined : { borderStyle: 'dashed', opacity: 0.6 }}
+              aria-label={slot ? `${template?.name ?? ''}装饰位` : `院子装饰位${i + 1}`}
+              onClick={() => setDecorSlot(i)}
+            >
+              {slot ? (
+                <span aria-hidden="true">{template?.emoji ?? '❓'}</span>
+              ) : (
+                <span className="muted" aria-hidden="true">
+                  ＋
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </div>
+
+      {/* 装饰选择抽屉 */}
+      <BottomSheet open={decorSlot !== null} onClose={() => setDecorSlot(null)} title="摆放装饰">
+        {decorSlot !== null && state.farm.decor[decorSlot] !== null && (
+          <>
+            <p className="muted">这里已经摆了装饰，可以收回仓库。</p>
+            <div className="sheet-actions">
+              <button
+                className="btn btn-danger grow"
+                onClick={() => {
+                  state.removeDecor(decorSlot)
+                  setDecorSlot(null)
+                }}
+              >
+                🏠 收回装饰
+              </button>
+            </div>
+          </>
+        )}
+        <p className="muted">选择要摆放的装饰（不占地块，只做点缀）。</p>
+        {DECOR_TEMPLATES.map((d) => {
+          const owned = state.inventory.items[d.id] ?? 0
+          return (
+            <div key={d.id} className="item-card">
+              <span className="item-emoji" aria-hidden="true">
+                {d.emoji}
+              </span>
+              <div className="item-info">
+                <div className="item-name">
+                  {d.name} <span className="owned">×{owned}</span>
+                </div>
+                <div className="item-sub">{d.description} · 🪙{d.price}</div>
+              </div>
+              <button
+                className="btn btn-primary btn-sm"
+                disabled={owned <= 0}
+                aria-label={`摆放${d.name}`}
+                onClick={() => {
+                  state.placeDecor(decorSlot!, d.id)
+                  setDecorSlot(null)
+                }}
+              >
+                摆放
+              </button>
+            </div>
+          )
+        })}
+      </BottomSheet>
 
       {/* 地块操作抽屉 */}
       <BottomSheet

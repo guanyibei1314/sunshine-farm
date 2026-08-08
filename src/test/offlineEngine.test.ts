@@ -42,7 +42,7 @@ function withMatureCrops(s: SaveGame): SaveGame {
     }
     return p
   })
-  return { ...s, farm: { plots } }
+  return { ...s, farm: { plots, decor: Array(6).fill(null) } }
 }
 
 /** 严重饥饿的成年鸡（栏位 0/1） */
@@ -62,6 +62,7 @@ function withStarvingAnimals(s: SaveGame, seeds: number[]): SaveGame {
         cleanedAt: null,
         manureProgress: 0,
         rngSeed: seeds[i],
+        breedCooldownAt: 0,
       }
       return { ...p, animal: a }
     }

@@ -19,6 +19,7 @@ test('喂食成长 → 收蛋 → 出售', async ({ page }) => {
     cleanedAt: null,
     manureProgress: 0,
     rngSeed: 1,
+    breedCooldownAt: 0,
   }
   const save = makeSave({
     player: { name: '我', level: 3, exp: 0, gold: 500 },
@@ -54,7 +55,7 @@ test('喂食成长 → 收蛋 → 出售', async ({ page }) => {
   const inv = page.getByRole('dialog', { name: '仓库' })
   await expect(inv.getByText('鸡蛋')).toBeVisible()
 
-  // 出售 1 个鸡蛋：+6 金币（500 → 506）
+  // 出售 1 个鸡蛋：500 + 150(成就:牧场主) + 6 = 656
   await inv.getByRole('button', { name: '出售1个鸡蛋' }).click()
-  await expect(page.getByText('🪙506')).toBeVisible()
+  await expect(page.getByText('🪙656')).toBeVisible()
 })

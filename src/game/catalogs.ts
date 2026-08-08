@@ -27,6 +27,16 @@ export const ITEM_TEMPLATES: Record<ItemId, ItemTemplate> = {
   feed: { id: 'feed', name: '通用饲料', emoji: '🌾', price: 8, description: '喂养 1 次（缩短成长）' },
 }
 
+/** P2 装饰系统：院子装饰品（纯装饰，不占地块） */
+export const DECOR_TEMPLATES: ItemTemplate[] = [
+  { id: 'decor_fence', name: '木栅栏', emoji: '🚧', price: 50, description: '围起你的院子' },
+  { id: 'decor_path', name: '石板小路', emoji: '🛤️', price: 80, description: '铺一条小路' },
+  { id: 'decor_sunflower', name: '向日葵', emoji: '🌻', price: 120, description: '向着太阳微笑' },
+  { id: 'decor_well', name: '小水井', emoji: '🕳️', price: 250, description: '院子里的水井' },
+  { id: 'decor_tree', name: '苹果树', emoji: '🍎', price: 300, description: '一棵苹果树' },
+  { id: 'decor_scarecrow', name: '稻草人', emoji: '🧑‍🌾', price: 400, description: '守护你的田地' },
+]
+
 export const CROP_BY_ID: Record<EntityId, CropTemplate> = Object.fromEntries(
   CROP_TEMPLATES.map((c) => [c.id, c]),
 )
@@ -34,14 +44,14 @@ export const ANIMAL_BY_ID: Record<EntityId, AnimalTemplate> = Object.fromEntries
   ANIMAL_TEMPLATES.map((a) => [a.id, a]),
 )
 
-export type ItemKind = 'crop' | 'product' | 'item'
+export type ItemKind = 'crop' | 'product' | 'item' | 'decor'
 
 export interface ItemMeta {
   id: ItemId
   name: string
   emoji: string
   kind: ItemKind
-  sellPrice: number | null // 可出售单价（种子/工具/活体不可出售，FR-302）
+  sellPrice: number | null // 可出售单价（种子/工具/装饰/活体不可出售，FR-302）
   unlockLevel: number | null
   shopPrice: number | null // 商店售价（非商店商品为 null）
 }
@@ -71,6 +81,12 @@ export const ITEM_META: Record<ItemId, ItemMeta> = {
     Object.entries(ITEM_TEMPLATES).map(([id, t]) => [
       id,
       { id, name: t.name, emoji: t.emoji, kind: 'item' as const, sellPrice: null, unlockLevel: 1, shopPrice: t.price },
+    ]),
+  ),
+  ...Object.fromEntries(
+    DECOR_TEMPLATES.map((d) => [
+      d.id,
+      { id: d.id, name: d.name, emoji: d.emoji, kind: 'decor' as const, sellPrice: null, unlockLevel: 1, shopPrice: d.price },
     ]),
   ),
 }

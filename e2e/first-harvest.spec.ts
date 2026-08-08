@@ -29,10 +29,10 @@ test('播种 → 成熟 → 收获 → 出售（种子扣减、入库、金币�
   await expect(page.getByRole('button', { name: '白萝卜地块' })).not.toBeVisible()
   await page.keyboard.press('Escape') // 关闭收获抽屉
 
-  // 出售：白萝卜 +1 → +4 金币（300 → 304）
+  // 出售：300 + 20(成就:第一次播种) + 30(成就:第一次收获) + 4 = 354
   await page.getByLabel('仓库').click()
   await page.getByRole('button', { name: '出售1个白萝卜' }).click()
-  await expect(page.getByText('🪙304')).toBeVisible()
+  await expect(page.getByText('🪙354')).toBeVisible()
   await page.keyboard.press('Escape')
 
   // 经验增加：收获 +8 → 顶部经验条标签变化

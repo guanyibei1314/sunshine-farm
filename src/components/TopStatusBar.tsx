@@ -6,9 +6,10 @@ import { requiredExp } from '../game/economyRules'
 interface Props {
   onOpenInventory: () => void
   onOpenSettings: () => void
+  onOpenQuests: () => void
 }
 
-export function TopStatusBar({ onOpenInventory, onOpenSettings }: Props) {
+export function TopStatusBar({ onOpenInventory, onOpenSettings, onOpenQuests }: Props) {
   const player = useGameStore((s) => s.player)
   const fertilizer = useGameStore((s) => s.inventory.items.fertilizer ?? 0)
   const mode = useGameStore((s) => s.runtimeMode)
@@ -27,6 +28,9 @@ export function TopStatusBar({ onOpenInventory, onOpenSettings }: Props) {
         💩{fertilizer}
       </span>
       <span className="spacer" />
+      <button className="icon-btn" aria-label="成就与任务" onClick={onOpenQuests}>
+        🏆
+      </button>
       <button className="icon-btn" aria-label="仓库" onClick={onOpenInventory}>
         🎒
       </button>

@@ -249,7 +249,7 @@ function makeNeighborFarm(seed: number, now: number, config: GameRuntimeConfig, 
       }
     }
   }
-  return { plots }
+  return { plots, decor: Array(6).fill(null) }
 }
 
 function makeNeighborRanch(seed: number, now: number, config: GameRuntimeConfig, level: number) {
@@ -278,6 +278,7 @@ function makeNeighborRanch(seed: number, now: number, config: GameRuntimeConfig,
       cleanedAt: null,
       manureProgress: 0,
       rngSeed: 0,
+      breedCooldownAt: 0,
     }
   }
   return { unlocked, pens }
