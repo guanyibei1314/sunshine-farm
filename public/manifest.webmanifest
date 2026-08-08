@@ -1,0 +1,18 @@
+{
+  "name": "农场与牧场：口袋庄园",
+  "short_name": "口袋庄园",
+  "description": "移动端单机种田养宠网页小游戏：播种、照料、收获、养殖、离线成长",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#e8f5e9",
+  "theme_color": "#4caf50",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

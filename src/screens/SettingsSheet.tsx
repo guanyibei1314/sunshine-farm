@@ -1,0 +1,76 @@
+/** 设置（§5、FR-501）：震动、声音、快速模式、重置存档。 */
+
+import { useState } from 'react'
+import { useGameStore } from '../store/gameStore'
+import { BottomSheet } from '../components/BottomSheet'
+import { ConfirmSheet } from '../components/ConfirmSheet'
+
+export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const state = useGameStore()
+  const [confirmReset, setConfirmReset] = useState(false)
+  const mode = state.runtimeMode
+
+  return (
+    <>
+      <BottomSheet open={open} onClose={onClose} title="设置">
+        <SettingRow
+          label="震动反馈"
+          sub="操作成功时轻震动（10–20ms）"
+          checked={state.settings.vibration}
+          onChange={(v) => state.setSettings({ vibration: v })}
+        />
+        <SettingRow
+          label="音效"
+          sub="音效资源本期未实现，保留开关供后续使用"
+          checked={state.settings.sound}
+          onChange={(v) => state.setSettings({ sound: v })}
+        />
+        <SettingRow
+          label="快速模式（开发用）"
+          sub={mode === 'fast' ? '当前 60 倍速，仅用于演示验证' : '当前正常速度'}
+          checked={mode === 'fast'}
+          onChange={(v) => state.setRuntimeMode(v ? 'fast' : 'normal')}
+        />
+        <div className="sheet-actions">
+          <button className="btn btn-danger grow" onClick={() => setConfirmReset(true)}>
+            🗑️ 重置存档
+          </button>
+        </div>
+        <p className="muted" style={{ marginTop: 12, lineHeight: 1.6 }}>
+          口袋庄园 · 农场与牧场（非官方复刻，与原产品权利方无关联）。
+          <br />
+          存档仅保存在当前浏览器（localStorage），清除浏览器数据将丢失进度。
+        </p>
+      </BottomSheet>
+
+      <ConfirmSheet
+        open={confirmReset}
+        title="重置存档？"
+        message="所有金币、作物、动物和等级将清空，且无法恢复。"
+        confirmLabel="重置"
+        onConfirm={() => state.resetSave()}
+        onClose={() => setConfirmReset(false)}
+      />
+    </>
+  )
+}
+
+function SettingRow({ label, sub, checked, onChange }: { label: string; sub: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="item-card" style={{ alignItems: 'center' }}>
+      <div className="item-info">
+        <div className="item-name">{label}</div>
+        <div className="item-sub">{sub}</div>
+      </div>
+      <button
+        className="btn btn-sm"
+        style={checked ? { background: 'var(--green)', color: '#fff' } : undefined}
+        aria-pressed={checked}
+        aria-label={label}
+        onClick={() => onChange(!checked)}
+      >
+        {checked ? '开' : '关'}
+      </button>
+    </div>
+  )
+}

@@ -1,0 +1,250 @@
+/** 牧场主界面（FR-200 ~ FR-207）：栏位网格 + 底部操作抽屉。 */
+
+import { useState } from 'react'
+import { useGameStore } from '../store/gameStore'
+import { getAnimalView } from '../game/selectors'
+import { ANIMAL_BY_ID, ANIMAL_TEMPLATES, CROP_TEMPLATES } from '../game/catalogs'
+import { getRuntimeConfig } from '../game/config'
+import { getAnimalAgeStage } from '../game/ranchRules'
+import { PEN_UNLOCK_LEVELS } from '../game/economyRules'
+import type { AnimalInstance } from '../game/types'
+import { BottomSheet } from '../components/BottomSheet'
+import { ConfirmSheet } from '../components/ConfirmSheet'
+import { ProgressBar } from '../components/ProgressBar'
+
+export function RanchScreen() {
+  const state = useGameStore()
+  const config = getRuntimeConfig(state.runtimeMode)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [confirmRemove, setConfirmRemove] = useState(false)
+  const [feedMode, setFeedMode] = useState(false)
+
+  const selectedPen = selectedId ? state.ranch.pens.find((p) => p.id === selectedId) ?? null : null
+  const selectedAnimal = selectedPen?.animal ?? null
+  const view = selectedAnimal ? getAnimalView(state.ranch, selectedPen!.index, state.now, config) : null
+
+  if (!state.ranch.unlocked) {
+    return (
+      <div>
+        <h2 className="screen-title">我的牧场</h2>
+        <div className="item-card">
+          <span className="item-emoji">🐄</span>
+          <div className="item-info">
+            <div className="item-name">牧场未解锁</div>
+            <div className="item-sub">达到 3 级后解锁牧场，解锁即赠送 1 只鸡幼崽和饲料。</div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div>
+      <h2 className="screen-title">我的牧场</h2>
+      <div className="grid-pens">
+        {state.ranch.pens.map((p) => {
+          const animal = p.animal
+          const template = animal ? ANIMAL_BY_ID[animal.animalId] : null
+          const v = animal ? getAnimalView(state.ranch, p.index, state.now, config) : null
+          return (
+            <button
+              key={p.id}
+              className={`pen${p.unlocked ? '' : ' locked'}`}
+              onClick={() => p.unlocked && setSelectedId(p.id)}
+              aria-label={p.unlocked ? (template ? `${template.name}栏位` : '空栏位') : '未解锁栏位'}
+            >
+              {p.unlocked && !animal && (
+                <>
+                  <span className="animal-emoji">➕</span>
+                  <span className="pen-status">点击购买幼崽</span>
+                </>
+              )}
+              {p.unlocked && animal && template && v && (
+                <>
+                  <span className={`animal-emoji ${v.ageStage}`} aria-hidden="true">
+                    {template.emoji}
+                  </span>
+                  <span className="animal-name">{template.name}</span>
+                  <span className="pen-status">{AGE_NAMES[v.ageStage]}</span>
+                  {v.ageStage !== 'adult' && <ProgressBar value={v.ageProgress} thin />}
+                  <span className="pen-badges">
+                    {v.hungry && (
+                      <span className={`pen-badge ${v.severeHungry ? 'danger' : 'warn'}`}>
+                        {v.severeHungry ? '🆘 快饿跑了' : '🍽️ 饿了'}
+                      </span>
+                    )}
+                    {v.dirty && <span className="pen-badge warn">🧹 脏了</span>}
+                    {v.collectableCycles > 0 && (
+                      <span className="pen-badge ok">
+                        {template.productEmoji}×{v.productAmount}
+                      </span>
+                    )}
+                  </span>
+                </>
+              )}
+              {!p.unlocked && (
+                <>
+                  <span className="animal-emoji">🔒</span>
+                  <span className="pen-status">{PEN_UNLOCK_LEVELS[p.index - 2] ?? 20} 级解锁</span>
+                </>
+              )}
+            </button>
+          )
+        })}
+      </div>
+
+      {/* 栏位操作抽屉 */}
+      <BottomSheet
+        open={selectedPen !== null}
+        onClose={() => {
+          setSelectedId(null)
+          setFeedMode(false)
+        }}
+        title={selectedAnimal ? ANIMAL_BY_ID[selectedAnimal.animalId]?.name : '空栏位'}
+      >
+        {selectedPen && !selectedAnimal && (
+          <>
+            <p className="muted">选择幼崽（需空闲且已解锁栏位）</p>
+            {ANIMAL_TEMPLATES.map((t) => {
+              const locked = state.player.level < t.unlockLevel
+              const unaffordable = state.player.gold < t.babyCost
+              return (
+                <div key={t.id} className="item-card">
+                  <span className="item-emoji">{t.emoji}</span>
+                  <div className="item-info">
+                    <div className="item-name">
+                      {t.name} {locked && <span className="tag">{t.unlockLevel} 级解锁</span>}
+                    </div>
+                    <div className="item-sub">
+                      🪙{t.babyCost} · 产物 {t.productEmoji}
+                      {t.productName} · 成长 {Math.round(t.growDurationMs / 60_000)} 分钟
+                    </div>
+                  </div>
+                  <button
+                    className="btn btn-primary btn-sm"
+                    disabled={locked || unaffordable}
+                    onClick={() => {
+                      state.buyAnimal(t.id)
+                      setSelectedId(null)
+                    }}
+                  >
+                    购买
+                  </button>
+                </div>
+              )
+            })}
+          </>
+        )}
+
+        {selectedPen && selectedAnimal && view && (
+          <>
+            {!feedMode ? (
+              <>
+                <div className="row">
+                  <span className="grow">
+                    年龄进度 <ProgressBar value={view.ageProgress} />
+                  </span>
+                </div>
+                <p className="muted">
+                  阶段：{AGE_NAMES[view.ageStage]}
+                  {view.ageStage !== 'adult' && ' · 喂食可加速成长'}
+                  {view.hungry && (view.severeHungry ? ' · 严重饥饿，产出暂停！' : ' · 饥饿中，产出减半')}
+                  {view.dirty && ' · 脏污，产量 -25%'}
+                </p>
+                {view.collectableCycles > 0 && (
+                  <p className="muted" style={{ color: 'var(--green-dark)', fontWeight: 700 }}>
+                    可收取：{ANIMAL_BY_ID[selectedAnimal.animalId].productEmoji}×{view.productAmount}
+                    {view.fertilizerReady > 0 ? ` + 💩×${view.fertilizerReady}` : ''}
+                  </p>
+                )}
+                <div className="tool-row">
+                  <button className="btn btn-sm" onClick={() => setFeedMode(true)}>
+                    🌾 喂食
+                  </button>
+                  {view.dirty && (
+                    <button className="btn btn-sm" onClick={() => state.clean(selectedPen.id)}>
+                      🧹 清理（+{EXP_CLEAN}经验）
+                    </button>
+                  )}
+                  {view.collectableCycles > 0 && (
+                    <button
+                      className="btn btn-sm"
+                      style={{ background: 'var(--sun)' }}
+                      onClick={() => state.collect(selectedPen.id)}
+                    >
+                      🧺 收取产物
+                    </button>
+                  )}
+                </div>
+                <div className="sheet-actions">
+                  <button className="btn btn-danger grow" onClick={() => setConfirmRemove(true)}>
+                    放归田野
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="muted">选择饲料：通用饲料缩短成长，作物饲料额外 +10% 加速</p>
+                <div className="tool-row">
+                  <button
+                    className="btn btn-sm"
+                    disabled={(state.inventory.items.feed ?? 0) <= 0}
+                    onClick={() => {
+                      state.feed(selectedPen.id, { kind: 'feed' })
+                      setFeedMode(false)
+                    }}
+                  >
+                    🌾 通用饲料 ×{(state.inventory.items.feed ?? 0)}
+                  </button>
+                  {CROP_TEMPLATES.filter((c) => ANIMAL_BY_ID[selectedAnimal.animalId].preferredCropIds.includes(c.id)).map((c) => (
+                    <button
+                      key={c.id}
+                      className="btn btn-sm"
+                      disabled={(state.inventory.items[c.id] ?? 0) <= 0}
+                      onClick={() => {
+                        state.feed(selectedPen.id, { kind: 'crop', cropId: c.id })
+                        setFeedMode(false)
+                      }}
+                    >
+                      {c.emoji} {c.name}（加速！）×{(state.inventory.items[c.id] ?? 0)}
+                    </button>
+                  ))}
+                </div>
+                <div className="sheet-actions">
+                  <button className="btn btn-ghost grow" onClick={() => setFeedMode(false)}>
+                    返回
+                  </button>
+                </div>
+              </>
+            )}
+          </>
+        )}
+      </BottomSheet>
+
+      <ConfirmSheet
+        open={confirmRemove}
+        title="确认放归田野？"
+        message={
+          selectedAnimal && hasPendingProducts(selectedAnimal, state.now)
+            ? '这只动物还有未收取的产物，放归后产物将消失。幼崽成本不返还。'
+            : '放归后幼崽成本不返还。'
+        }
+        confirmLabel="放归"
+        onConfirm={() => {
+          if (selectedPen) state.removeAnimal(selectedPen.id)
+          setSelectedId(null)
+          setFeedMode(false)
+        }}
+        onClose={() => setConfirmRemove(false)}
+      />
+    </div>
+  )
+}
+
+function hasPendingProducts(animal: AnimalInstance, now: number): boolean {
+  const t = ANIMAL_BY_ID[animal.animalId]
+  return getAnimalAgeStage(animal, t, now) === 'adult' && now > Math.max(animal.adultAt, animal.lastCollectedAt)
+}
+
+const AGE_NAMES: Record<string, string> = { baby: '幼崽', growing: '成长中', adult: '成年' }
+const EXP_CLEAN = 5
