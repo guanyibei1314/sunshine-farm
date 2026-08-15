@@ -1,7 +1,7 @@
 # 3A 化改造交接日志
 
 > 分支：`claude/project-3a-game-style-efla9v`
-> 状态：**进行中（引擎层已落地，尚未接入 React）**
+> 状态：**进行中——引擎层与农场 3D 场景已落地，React 接入进行中**
 > 最后更新：2026-08-15
 
 ---
@@ -38,6 +38,15 @@
 | `materials.ts` | 共享 PBR 材质库，按写实调性调过色；`solid()` 提供带缓存的纯色材质 | ✅ 完成 |
 | `atmosphere.ts` | Preetham 天空盒、太阳/月亮方位随真实时钟变化、昼夜光照、星空、云层、确定性天气与降雨粒子、雾 | ✅ 完成 |
 | `postfx.ts` | EffectComposer 管线：Bloom → OutputPass → 自定义电影调色（暗角/胶片颗粒/色差/S 曲线）→ SMAA | ✅ 完成 |
+| `engine.ts` | renderer/scene/camera/大气/后处理的装配与帧循环，含上下文丢失恢复、delta 钳制 | ✅ 完成 |
+| `rng.ts` | 场景装饰用的流式 PRNG（与 `game/random.ts` 刻意隔离） | ✅ 完成 |
+| `controls.ts` | 触控轨道相机：单指环绕、双指推拉、惯性、闲置自动漂移 | ✅ 完成 |
+| `anchors.ts` | 世界坐标 → 屏幕坐标投影，3D 与 DOM 之间的唯一桥梁 | ✅ 完成 |
+| `geometry/terrain.ts` | 地面、远山、树线（InstancedMesh）、池塘 | ✅ 完成 |
+| `geometry/crops.ts` | 六种作物 × 生长阶段的程序化建模、摇曳、枯萎表现 | ✅ 完成 |
+| `geometry/structures.ts` | 地块苗床、围栏、谷仓、食槽、夜灯、六种院子装饰 | ✅ 完成 |
+| `farmScene.ts` | 农场场景装配与状态同步（只读存档，规则一律走 `game/selectors`） | ✅ 完成 |
+| `gameView.ts` | 对 React 的门面：挂载、喂存档、注册热区，帧内闭环不触发重渲染 | 🚧 待接入 |
 
 **质量门**：`npx tsc --noEmit` 与 `npx eslint src/three` 均通过。
 
@@ -53,17 +62,9 @@
 
 ## 3. 待办（按顺序）
 
-对应任务清单 #1~#9，当前进度 **#1~#2、#6（后处理部分）已完成核心代码**。
+**已完成**：#1 引擎核心、#2 昼夜天气、#3 材质与地形、#4 农场场景、#6 后处理与相机。
 
-### #3 地形与环境（未开始）
-- `src/three/geometry/terrain.ts`：地面、远山、树线剪影、池塘、小路
-- 目的是给画面**层次与纵深**：近景地块 / 中景建筑 / 远景山树 / 天空
-
-### #4 农场场景（未开始）
-- `src/three/geometry/crops.ts`：6 种作物（白萝卜/玉米/番茄/草莓/南瓜/玫瑰）× 4 阶段（发芽/幼苗/成长/成熟）+ 枯萎态的程序化模型
-- `src/three/geometry/plot.ts`：耕地苗床（垄沟、木边框）
-- `src/three/farmScene.ts`：`build()` + `sync(state, now)`，把 `PlotState[]` 映射为场景对象
-- 视觉状态映射：`wateredAt` → 湿土材质；`weed` → 地块杂草簇；`pest` → 虫害飞虫粒子；`mature` → 地块上方光柱/星光；`wilted` → 枯萎褐色模型
+**剩余**：#5 牧场场景、#7 React 接入与 HUD、#8 特效与画质设置、#9 验证推送。
 
 ### #5 牧场场景（未开始）
 - `src/three/geometry/animals.ts`：6 种动物（鸡/鸭/兔/牛/羊/鹅）低模，幼崽按比例缩小
@@ -71,14 +72,16 @@
 - `src/three/ranchScene.ts`：`build()` + `sync(state, now)`
 - 待机动画：呼吸起伏 + 随机小幅走动 + 偶尔低头；饥饿/脏污/可收取用图标锚点表现
 
-### #6 相机（后处理已完成，相机未开始）
-- `src/three/controls.ts`：触控轨道相机——单指拖拽旋转、双指缩放、惯性衰减、俯仰角与距离钳制；闲置数秒后缓慢镜头漂移（电影感的关键）
+### #7 React 接入 + HUD 重构（进行中，**风险最高，先读第 4 节约束**）
+- ✅ `src/three/anchors.ts`、`src/three/gameView.ts` 已就绪
+- ⬜ `src/components/GameCanvas.tsx`：挂载 `GameView`、订阅 store、把热区元素注册进去
+- ⬜ 改写 `FarmScreen` / `RanchScreen`：网格按钮变为浮在 3D 上的锚点热区，**保留原有 aria-label**
+- ⬜ 无 WebGL 时回退到原 2D 网格（`detectWebGL()` 已提供判定）
+- ⬜ `src/styles/globals.css`：HUD 改为暗色玻璃拟态
 
-### #7 锚点热区接入 React + HUD 重构（未开始，**风险最高，先读约束**）
-- `src/three/anchors.ts`：世界坐标 → 屏幕坐标投影，输出 `{id, x, y, visible, scale}`
-- `src/components/GameCanvas.tsx`：挂载引擎、订阅 store、每帧用 ref 直接改 DOM style（**不要每帧 setState**，会炸性能）
-- 改写 `FarmScreen` / `RanchScreen`：网格按钮变为浮在 3D 上的锚点热区
-- `src/styles/globals.css`：HUD 改为暗色玻璃拟态
+`GameView` 已经把"每帧直接改 `element.style`、绝不 setState"这条实现掉了，
+接入时只要把按钮的 ref 通过 `registerHotspot(id, el)` 交给它即可。
+热区 id 约定：地块为 `plot-{index}`，装饰位为 `decor-{index}`。
 
 ### #8 特效与设置（未开始）
 - `src/three/effects.ts`：收获爆裂、浇水水花、金币飘字、成就解锁光效
@@ -140,20 +143,21 @@ post.composer.render()
 
 ---
 
-## 6. ⚠️ package-lock.json 未同步
+## 6. 依赖说明
 
-本次提交在 `package.json` 中新增了 `three` 与 `@types/three`，但**远端分支上的
-`package-lock.json` 仍是旧的**（推送通道不便携带 138 KB 的锁文件全文）。
+`package.json` 与 `package-lock.json` 均已随第一阶段提交同步，拉取后直接
+`npm install` 即可。
 
-拉取本分支后请先执行一次：
+已验证的版本：`three@0.185.1`、`@types/three@0.185.4`。
 
-```bash
-npm install     # 重新生成 package-lock.json
+`three` 自身不带类型声明，`three/addons/*` 的类型由 `@types/three` 通过 exports
+映射提供。在 `moduleResolution: bundler` 下可直接：
+
+```ts
+import { Sky } from 'three/addons/objects/Sky.js'
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 ```
 
-仓库当前没有 CI workflow，因此不存在 `npm ci` 失败的问题；但在提交后续改动时，
-请把重新生成的 `package-lock.json` 一并提交，让锁文件回到同步状态。
-
-已验证的版本：`three@0.185.1`、`@types/three@0.185.x`。
-`three/addons/*` 的类型由 `@types/three` 通过 exports 映射提供，`moduleResolution: bundler`
-下可直接 `import { Sky } from 'three/addons/objects/Sky.js'`。
+注意 `tsconfig.json` 里的 `"types": ["vite/client"]` 只限制**全局**类型的自动引入，
+不影响这些按路径 import 的模块解析。
