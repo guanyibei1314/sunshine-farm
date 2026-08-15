@@ -5,8 +5,10 @@
  * 一个档位，再由用户在设置里覆盖。所有渲染模块只读 QualityProfile，不自己做判断。
  */
 
+import type { QualitySetting } from '../game/types'
+
 export type QualityTier = 'low' | 'medium' | 'high'
-export type QualitySetting = QualityTier | 'auto'
+export type { QualitySetting }
 
 export interface QualityProfile {
   tier: QualityTier
@@ -114,7 +116,8 @@ export function detectTier(): QualityTier {
 }
 
 export function resolveQuality(setting: QualitySetting, reducedMotion = false): QualityProfile {
-  const tier = setting === 'auto' ? detectTier() : setting
+  // 存档可能被手改或来自更新的版本，档位对不上时退回自动推断而不是崩掉
+  const tier: QualityTier = setting !== 'auto' && setting in PROFILES ? setting : detectTier()
   const base = PROFILES[tier]
   return {
     tier,

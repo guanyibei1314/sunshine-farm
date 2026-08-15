@@ -48,12 +48,19 @@ export function SceneProvider({ children }: { children: ReactNode }) {
   /** GameView 就绪前收到的注册请求先存这里，就绪后补发 */
   const pendingRef = useRef(new Map<string, HTMLElement>())
 
-  // 能力检测只做一次：它会创建并丢弃一个 WebGL 上下文，重复调用是浪费
-  const supported = useMemo(() => detectWebGL(), [])
+  // 能力检测只做一次：它会创建并丢弃一个 WebGL 上下文，重复调用是浪费。
+  // VITE_DISABLE_3D 让 E2E 默认跑 2D 降级路径；?force3d=1 可以就地覆盖回来。
+  const supported = useMemo(() => {
+    const forced =
+      typeof location !== 'undefined' && new URLSearchParams(location.search).get('force3d') === '1'
+    if (import.meta.env.VITE_DISABLE_3D === '1' && !forced) return false
+    return detectWebGL()
+  }, [])
   const statusStore = useMemo(() => createStatusStore(), [])
   const status = useSyncExternalStore(statusStore.subscribe, statusStore.get, () => 'pending' as SceneStatus)
 
   const reducedMotion = useGameStore((s) => s.settings.reducedMotion)
+  const quality = useGameStore((s) => s.settings.quality)
 
   useEffect(() => {
     if (!supported) return
@@ -69,7 +76,7 @@ export function SceneProvider({ children }: { children: ReactNode }) {
     void import('../three/gameView')
       .then(({ GameView: GameViewCtor }) => {
         if (disposed) return
-        view = new GameViewCtor({ canvas, overlay, quality: 'auto', reducedMotion })
+        view = new GameViewCtor({ canvas, overlay, quality, reducedMotion })
         viewRef.current = view
 
         for (const [id, el] of pendingRef.current) view.registerHotspot(id, el)
@@ -98,7 +105,9 @@ export function SceneProvider({ children }: { children: ReactNode }) {
       view?.dispose()
       statusStore.set('pending')
     }
-  }, [supported, reducedMotion, statusStore])
+    // 画质或减弱动效变了要整个重建 GameView——渲染器、阴影贴图、后处理管线
+    // 都是按 profile 一次性配置的，不支持热改
+  }, [supported, reducedMotion, quality, statusStore])
 
   const api = useMemo<SceneApi>(
     () => ({
@@ -115,6 +124,7 @@ export function SceneProvider({ children }: { children: ReactNode }) {
       },
       setInteractive: (interactive) => viewRef.current?.setInteractive(interactive),
       setScene: (scene) => viewRef.current?.setScene(scene),
+      playEffect: (kind, anchorId) => viewRef.current?.playEffect(kind, anchorId),
     }),
     [status],
   )

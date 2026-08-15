@@ -8,6 +8,7 @@
 import { createContext, useContext } from 'react'
 
 export type SceneKind = 'farm' | 'ranch'
+export type EffectKind = 'harvest' | 'water' | 'fertilize' | 'collect' | 'plant'
 
 export interface SceneApi {
   /** 3D 是否已启用。false 时各屏幕应渲染 2D 网格。 */
@@ -18,6 +19,8 @@ export interface SceneApi {
   setInteractive: (interactive: boolean) => void
   /** 切换到农场或牧场场景。 */
   setScene: (scene: SceneKind) => void
+  /** 在指定热区处播放一次动作特效。无 3D 时是空操作。 */
+  playEffect: (kind: EffectKind, anchorId: string) => void
 }
 
 const noop = () => {}
@@ -27,6 +30,7 @@ export const SceneContext = createContext<SceneApi>({
   registerHotspot: noop,
   setInteractive: noop,
   setScene: noop,
+  playEffect: noop,
 })
 
 export function useScene(): SceneApi {

@@ -4,6 +4,7 @@ export type UnixMs = number
 export type EntityId = string
 export type ItemId = string
 export type GameMode = 'normal' | 'fast'
+export type QualitySetting = 'auto' | 'low' | 'medium' | 'high'
 
 export interface GameRuntimeConfig {
   mode: GameMode
@@ -205,6 +206,8 @@ export interface SaveGame {
     vibration: boolean
     sound: boolean
     reducedMotion: boolean
+    /** 3D 画质档位。'auto' 由设备性能推断。 */
+    quality: QualitySetting
   }
   stats: {
     cropsHarvested: number

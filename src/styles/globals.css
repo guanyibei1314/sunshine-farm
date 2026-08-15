@@ -983,10 +983,13 @@ button {
   font-size: 12px;
 }
 
-/* 3D 模式下的农场屏：本身不占布局、不吃事件，交互全在热区与抽屉上 */
+/* 3D 模式下的农场屏：本身不占布局、不吃事件，交互全在热区与抽屉上。
+ *
+ * 注意这里**不能**用 position: fixed。fixed 会创建层叠上下文，把子元素的
+ * z-index 关在里面——抽屉的 z-index:40 就会被同级、z-index 只有 20 的底部导航
+ * 盖住，用户点不到抽屉里的按钮。本元素的子元素本来就都是 fixed 定位的，
+ * 所以它保持普通流、高度为零即可。 */
 .screen-3d {
-  position: fixed;
-  inset: 0;
   pointer-events: none;
 }
 

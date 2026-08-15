@@ -14,6 +14,7 @@ import { FarmScene } from './farmScene'
 import { RanchScene } from './ranchScene'
 import { OrbitCamera } from './controls'
 import { projectAnchors, type ScreenAnchor, type WorldAnchor } from './anchors'
+import { EffectSystem, type EffectKind } from './effects'
 import { resolveQuality, type QualitySetting } from './quality'
 
 export type SceneKind = 'farm' | 'ranch'
@@ -39,6 +40,7 @@ export class GameView {
   private readonly farm: FarmScene
   private readonly ranch: RanchScene
   private readonly controls: OrbitCamera
+  private readonly effects = new EffectSystem()
   private readonly overlay: HTMLElement
   private readonly canvas: HTMLCanvasElement
 
@@ -63,6 +65,7 @@ export class GameView {
     this.engine.add(this.farm.group)
     this.engine.add(this.ranch.group)
     this.ranch.group.visible = false
+    this.engine.add(this.effects.points)
 
     this.controls = new OrbitCamera(this.engine.camera, options.canvas)
     this.applyViewpoint('farm')
@@ -101,6 +104,18 @@ export class GameView {
     this.ranch.sync(save, now, this.runtimeConfig)
   }
 
+  /**
+   * 在某个热区所在的位置播放一次特效。
+   * 找不到锚点就静默忽略——特效是锦上添花，不该因为 id 拼错而抛错打断玩法。
+   */
+  playEffect(kind: EffectKind, anchorId: string): void {
+    const anchors: readonly WorldAnchor[] =
+      this.scene === 'farm' ? this.farm.getAnchors() : this.ranch.getAnchors()
+    const anchor = anchors.find((a) => a.id === anchorId)
+    if (!anchor) return
+    this.effects.emit(kind, anchor.position)
+  }
+
   /** 打开抽屉时暂停相机操作，免得手势穿透到 canvas。 */
   setInteractive(interactive: boolean): void {
     this.controls.setEnabled(interactive)
@@ -125,7 +140,7 @@ export class GameView {
     const night = this.engine.atmosphere.currentTime.nightAmount
     const animate = this.engine.quality.animation
 
-    this.controls.update(dt, animate)
+    this.controls.update(dt)
 
     if (this.scene === 'farm') {
       // 下雨时风更大，作物摆得更凶
@@ -135,6 +150,7 @@ export class GameView {
       this.ranch.update(dt, elapsed, night)
     }
 
+    this.effects.update(dt)
     this.updateHotspots()
   }
 
@@ -154,7 +170,13 @@ export class GameView {
         continue
       }
       element.style.visibility = 'visible'
-      element.style.transform = `translate3d(${anchor.x}px, ${anchor.y}px, 0) translate(-50%, -50%) scale(${anchor.scale.toFixed(3)})`
+      // 取整到整像素：亚像素抖动既让热区文字发糊，也会让自动化点击判定为"元素不稳定"。
+      //
+      // 这里刻意**不**把坐标钳进"顶栏/底栏之间的安全区"。试过，代价更大：被钳住的
+      // 热区会在边界上互相重叠，点击落到被压在上面的那个热区对应的地块，玩家点 A
+      // 却操作了 B。宁可让个别热区暂时被 HUD 挡住（转一下镜头即可），也不能让点击
+      // 作用在错误的对象上。
+      element.style.transform = `translate3d(${Math.round(anchor.x)}px, ${Math.round(anchor.y)}px, 0) translate(-50%, -50%) scale(${anchor.scale.toFixed(2)})`
       // 近的盖住远的
       element.style.zIndex = String(1000 - Math.round(anchor.distance))
     }
@@ -165,6 +187,7 @@ export class GameView {
     this.controls.dispose()
     this.farm.dispose()
     this.ranch.dispose()
+    this.effects.dispose()
     this.engine.dispose()
     this.hotspots.clear()
     this.screenAnchors.clear()

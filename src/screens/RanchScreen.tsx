@@ -203,7 +203,10 @@ export function RanchScreen() {
                     <button
                       className="btn btn-sm"
                       style={{ background: 'var(--sun)' }}
-                      onClick={() => state.collect(selectedPen.id)}
+                      onClick={() => {
+                        scene.playEffect('collect', `pen-${selectedPen.index}`)
+                        state.collect(selectedPen.id)
+                      }}
                     >
                       🧺 收取产物
                     </button>

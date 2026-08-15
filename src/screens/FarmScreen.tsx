@@ -248,6 +248,7 @@ export function FarmScreen() {
                 disabled={(state.inventory.items[selectedSeed] ?? 0) <= 0}
                 onClick={() => {
                   state.plant(plot.id, selectedSeed)
+                  scene.playEffect('plant', `plot-${plot.index}`)
                   setSelectedId(null)
                 }}
               >
@@ -273,7 +274,10 @@ export function FarmScreen() {
                   <button
                     className="btn btn-sm"
                     disabled={plot.crop.wateredAt !== null}
-                    onClick={() => state.water(plot.id)}
+                    onClick={() => {
+                      state.water(plot.id)
+                      scene.playEffect('water', `plot-${plot.index}`)
+                    }}
                     aria-label="浇水"
                   >
                     💧 浇水{plot.crop.wateredAt !== null ? '（已浇）' : ''}
@@ -281,7 +285,10 @@ export function FarmScreen() {
                   <button
                     className="btn btn-sm"
                     disabled={plot.crop.fertilizedAt !== null || (state.inventory.items.fertilizer ?? 0) <= 0}
-                    onClick={() => state.fertilize(plot.id)}
+                    onClick={() => {
+                      state.fertilize(plot.id)
+                      scene.playEffect('fertilize', `plot-${plot.index}`)
+                    }}
                     aria-label="施肥"
                   >
                     💩 施肥{plot.crop.fertilizedAt !== null ? '（已施）' : ''}
@@ -311,7 +318,13 @@ export function FarmScreen() {
               <>
                 <p className="muted">作物成熟了！收获可得 {view.harvestYield} 个、经验 +{view.harvestExp}</p>
                 <div className="sheet-actions">
-                  <button className="btn btn-primary btn-lg grow" onClick={() => state.harvest(plot.id)}>
+                  <button
+                    className="btn btn-primary btn-lg grow"
+                    onClick={() => {
+                      scene.playEffect('harvest', `plot-${plot.index}`)
+                      state.harvest(plot.id)
+                    }}
+                  >
                     🧺 收获 ×{view.harvestYield}
                   </button>
                   <button className="btn btn-danger grow" onClick={() => setConfirmTill(true)}>

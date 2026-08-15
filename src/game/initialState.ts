@@ -52,7 +52,7 @@ export function createSave(now: number, rngSeed: number, runtimeMode: SaveGame['
       cooldowns: { stealReadyAt: 0, catchReadyAt: 0 },
     },
     tutorial: { completed: false, skipped: false, step: 0 },
-    settings: { vibration: true, sound: true, reducedMotion: false },
+    settings: { vibration: true, sound: true, reducedMotion: false, quality: 'auto' },
     stats: {
       cropsHarvested: 0,
       productsCollected: 0,

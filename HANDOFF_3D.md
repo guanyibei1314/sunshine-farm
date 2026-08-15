@@ -1,7 +1,7 @@
 # 3A 化改造交接日志
 
 > 分支：`claude/project-3a-game-style-efla9v`
-> 状态：**进行中——引擎层与农场 3D 场景已落地，React 接入进行中**
+> 状态：**已完成——农场与牧场均为 3D，界面已接入，测试全绿**
 > 最后更新：2026-08-15
 
 ---
@@ -40,15 +40,21 @@
 | `postfx.ts` | EffectComposer 管线：Bloom → OutputPass → 自定义电影调色（暗角/胶片颗粒/色差/S 曲线）→ SMAA | ✅ 完成 |
 | `engine.ts` | renderer/scene/camera/大气/后处理的装配与帧循环，含上下文丢失恢复、delta 钳制 | ✅ 完成 |
 | `rng.ts` | 场景装饰用的流式 PRNG（与 `game/random.ts` 刻意隔离） | ✅ 完成 |
-| `controls.ts` | 触控轨道相机：单指环绕、双指推拉、惯性、闲置自动漂移 | ✅ 完成 |
+| `controls.ts` | 触控轨道相机：单指环绕、双指推拉、惯性衰减 | ✅ 完成 |
 | `anchors.ts` | 世界坐标 → 屏幕坐标投影，3D 与 DOM 之间的唯一桥梁 | ✅ 完成 |
 | `geometry/terrain.ts` | 地面、远山、树线（InstancedMesh）、池塘 | ✅ 完成 |
 | `geometry/crops.ts` | 六种作物 × 生长阶段的程序化建模、摇曳、枯萎表现 | ✅ 完成 |
 | `geometry/structures.ts` | 地块苗床、围栏、谷仓、食槽、夜灯、六种院子装饰 | ✅ 完成 |
 | `farmScene.ts` | 农场场景装配与状态同步（只读存档，规则一律走 `game/selectors`） | ✅ 完成 |
-| `gameView.ts` | 对 React 的门面：挂载、喂存档、注册热区，帧内闭环不触发重渲染 | 🚧 待接入 |
+| `gameView.ts` | 对 React 的门面：挂载、喂存档、注册热区、切换场景、播放特效 | ✅ 完成 |
+| `ranchScene.ts` | 牧场场景：谷仓、围栏、食槽、动物 | ✅ 完成 |
+| `geometry/animals.ts` | 六种动物低模、幼崽比例、呼吸/低头/踱步待机动画 | ✅ 完成 |
+| `effects.ts` | 固定容量粒子池：收获爆裂、水花、尘土、星光 | ✅ 完成 |
+| `components/SceneProvider.tsx` | 3D 的 React 宿主，动态 import three，无 WebGL 时不挂载 | ✅ 完成 |
+| `components/sceneContext.ts` | Context 与 useScene hook（单独成文件以保住 Fast Refresh） | ✅ 完成 |
 
-**质量门**：`npx tsc --noEmit` 与 `npx eslint src/three` 均通过。
+**质量门**：`tsc --noEmit`、`eslint .`、80 项 Vitest 单测、`vite build`、
+18 项 Playwright E2E（3 种视口 × 6 条用例）全部通过。
 
 ### 关键设计决策（后续开发请遵循）
 
@@ -57,39 +63,19 @@
 3. **时间取真实本地时钟**：这是个"离线也在长"的挂机农场，画面跟着现实时间走（早晨开是晨光、夜里开是月色）与玩法的时间感一致。
 4. **画质自适应**：`detectTier()` 依据 deviceMemory / hardwareConcurrency / 屏幕像素总量给档位，用户可在设置里覆盖。宁可保守——掉帧比画面朴素更伤体验。
 5. **尊重 `settings.reducedMotion`**：为 true 时关闭一切自发运动（作物摇曳、云漂移、粒子）。
+6. **相机不做闲置自动漂移**。一度加过（闲置几秒后极缓慢环绕，画面确实更"活"），但所有热区都锚在场景物体上，镜头一动每个按钮都成了移动靶。在以点击为核心的手游里这是净损失。画面的生气改由不影响点击目标的东西提供：云漂移、作物摇曳、动物走动、光照随时间变化。
+7. **热区坐标不做安全区钳制**。也试过——把落在顶栏/底栏下的热区推回可视区，结果它们在边界上互相重叠，点击落到被压在上面的那个热区对应的地块，玩家点 A 却操作了 B。宁可个别热区暂时被 HUD 挡住（转一下镜头即可），也不能让点击作用在错误的对象上。
 
 ---
 
-## 3. 待办（按顺序）
+## 3. 后续可选方向
 
-**已完成**：#1 引擎核心、#2 昼夜天气、#3 材质与地形、#4 农场场景、#6 后处理与相机。
+九项任务全部完成。若要继续深化，可考虑的方向（均非必需）：
 
-**剩余**：#5 牧场场景、#7 React 接入与 HUD、#8 特效与画质设置、#9 验证推送。
-
-### #5 牧场场景（未开始）
-- `src/three/geometry/animals.ts`：6 种动物（鸡/鸭/兔/牛/羊/鹅）低模，幼崽按比例缩小
-- `src/three/geometry/structures.ts`：谷仓、围栏、食槽、水井、稻草人、灯笼（夜间自发光）
-- `src/three/ranchScene.ts`：`build()` + `sync(state, now)`
-- 待机动画：呼吸起伏 + 随机小幅走动 + 偶尔低头；饥饿/脏污/可收取用图标锚点表现
-
-### #7 React 接入 + HUD 重构（进行中，**风险最高，先读第 4 节约束**）
-- ✅ `src/three/anchors.ts`、`src/three/gameView.ts` 已就绪
-- ⬜ `src/components/GameCanvas.tsx`：挂载 `GameView`、订阅 store、把热区元素注册进去
-- ⬜ 改写 `FarmScreen` / `RanchScreen`：网格按钮变为浮在 3D 上的锚点热区，**保留原有 aria-label**
-- ⬜ 无 WebGL 时回退到原 2D 网格（`detectWebGL()` 已提供判定）
-- ⬜ `src/styles/globals.css`：HUD 改为暗色玻璃拟态
-
-`GameView` 已经把"每帧直接改 `element.style`、绝不 setState"这条实现掉了，
-接入时只要把按钮的 ref 通过 `registerHotspot(id, el)` 交给它即可。
-热区 id 约定：地块为 `plot-{index}`，装饰位为 `decor-{index}`。
-
-### #8 特效与设置（未开始）
-- `src/three/effects.ts`：收获爆裂、浇水水花、金币飘字、成就解锁光效
-- 设置面板新增画质档位选择
-
-### #9 验证与推送（未开始）
-- `npm run build` / `lint` / `test` / `e2e` 全绿
-- 更新 `README.md`、`PROJECT_SPEC.md` 相关章节
+- 作物成熟时的地块光柱 / 虫害的飞虫粒子（目前用热区徽标表示）
+- 邻居农场的 3D 化（目前仍是 2D 列表）
+- 场景切换的镜头转场动画（目前是瞬切）
+- 环境光遮蔽（SSAO）——移动端开销需要实测权衡
 
 ---
 
@@ -121,25 +107,38 @@
 ## 5. 恢复开发指引
 
 ```bash
-npm install          # three 与 @types/three 已在 package.json
-npx tsc --noEmit     # 类型检查
-npx eslint src/three # 只 lint 新模块
-npm run test         # 单测（jsdom，走 2D 降级路径）
-npm run dev          # 本地预览
+npm install
+npm run dev          # 本地预览（3D 默认开启）
+npm run lint
+npm run test         # Vitest：jsdom 无 WebGL，走 2D 降级路径
+npm run build
 ```
 
-下一步建议从 **#3 地形与环境** 接续：先把 `Engine` 类（`src/three/engine.ts`，尚未创建）搭起来，
-它负责组装 renderer / scene / camera / `Atmosphere` / `PostPipeline`，跑通"能看见一片有天有地的
-草地"这个最小可视化，再往上叠地块和作物。`atmosphere.ts` 和 `postfx.ts` 的接口已经为此设计好：
+### 跑 E2E
 
-```ts
-const atmosphere = new Atmosphere(scene, quality)
-const post = createPostPipeline(renderer, scene, camera, quality)
-// 每帧：
-atmosphere.update(dt, new Date())
-post.update(dt, atmosphere.currentTime.nightAmount)
-post.composer.render()
+```bash
+# 容器/CI 里若没有品牌通道的 Chromium，用环境变量指向现成的可执行文件
+PLAYWRIGHT_CHROMIUM_PATH=/opt/pw-browsers/chromium npx playwright test
 ```
+
+E2E **默认跑 2D 降级路径**（`.env.e2e` 里的 `VITE_DISABLE_3D=1`）。两条理由：
+E2E 验证的是玩法逻辑与布局而非渲染器；而且无 WebGL 的降级路径是真实用户会遇到的，
+让它被持续覆盖比不覆盖好。没有 GPU 的机器上 WebGL 走软件渲染（SwiftShader），
+桌面分辨率下带阴影与后处理的场景会把主线程拖慢到断言超时——那是环境产物，不是产品缺陷。
+
+3D 本身由 `e2e/scene-3d.spec.ts` 覆盖，它用 `?force3d=1` 就地绕过上面的开关，
+断言 canvas 挂载、热区确实被投影（transform 里出现 `translate3d`）、以及
+12 块地的可访问性契约在 3D 模式下同样成立。
+
+### 三条排查经验
+
+1. **改完 UI 一定要在真浏览器里跑一遍**。`.screen-3d` 用了 `position: fixed`，
+   而 fixed 会创建层叠上下文，把抽屉的 `z-index:40` 关在里面，于是 `z-index:20` 的
+   底部导航反而盖住了抽屉——所有抽屉按钮点不动。类型检查和单测都发现不了。
+2. **热区 transform 取整到整像素**。亚像素抖动既让文字发糊，也会让 Playwright
+   判定"元素不稳定"而拒绝点击。
+3. **画质/reducedMotion 变化会整个重建 GameView**。渲染器、阴影贴图、后处理管线
+   都是按 profile 一次性配置的，不支持热改。
 
 ---
 

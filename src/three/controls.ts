@@ -1,11 +1,15 @@
 /**
  * 触控轨道相机。
  *
- * 没有直接用 three 的 OrbitControls，原因是它默认的手感偏"看模型"（阻尼、缩放曲线、
- * 键盘平移都是为桌面浏览器调的），而这里需要的是手机上单手能转、并且**松手之后镜头
- * 会自己缓慢漂移**的电影感。后者是 OrbitControls 没有的，硬加要跟它的内部状态打架。
+ * 没有直接用 three 的 OrbitControls，原因是它默认的手感偏"看模型"——阻尼、缩放曲线、
+ * 键盘平移都是为桌面浏览器调的，而这里要的是手机上单手能转、松手有惯性的手感。
  *
- * 交互：单指拖拽 = 环绕；双指捏合 = 推拉；松手有惯性；闲置数秒后自动缓慢环绕。
+ * 交互：单指拖拽 = 环绕；双指捏合 = 推拉；松手有惯性。
+ *
+ * **刻意不做闲置自动漂移。** 原本加过：镜头在闲置几秒后极缓慢地环绕，画面确实更"活"。
+ * 但所有可点击的热区都锚在场景物体上，镜头一动，每个按钮就都成了移动靶——在以点击
+ * 为核心的手游里这是净损失（E2E 也会因元素永不静止而无法点击）。画面的生气改由
+ * 不影响点击目标的东西提供：云的漂移、作物摇曳、动物走动、光照随时间变化。
  */
 
 import { MathUtils, type PerspectiveCamera, Spherical, Vector3 } from 'three'
@@ -41,7 +45,6 @@ export class OrbitCamera {
 
   private readonly pointers = new Map<number, { x: number; y: number }>()
   private lastPinchDistance = 0
-  private idleTime = 0
   private enabled = true
 
   private readonly onPointerDown: (e: PointerEvent) => void
@@ -57,7 +60,6 @@ export class OrbitCamera {
     this.onPointerDown = (e) => {
       if (!this.enabled) return
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
-      this.idleTime = 0
       // 第二根手指落下时重置捏合基准，避免第一帧算出巨大的缩放增量
       if (this.pointers.size === 2) this.lastPinchDistance = this.pinchDistance()
     }
@@ -69,7 +71,6 @@ export class OrbitCamera {
       const dx = e.clientX - prev.x
       const dy = e.clientY - prev.y
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
-      this.idleTime = 0
 
       if (this.pointers.size === 1) {
         // 以元素宽度归一化，保证不同屏宽下手感一致
@@ -94,7 +95,6 @@ export class OrbitCamera {
       if (!this.enabled) return
       e.preventDefault()
       this.zoomVelocity += Math.sign(e.deltaY) * 0.9
-      this.idleTime = 0
     }
 
     element.addEventListener('pointerdown', this.onPointerDown)
@@ -120,19 +120,10 @@ export class OrbitCamera {
     this.apply()
   }
 
-  update(dt: number, allowIdleDrift: boolean): void {
-    const interacting = this.pointers.size > 0
-    this.idleTime = interacting ? 0 : this.idleTime + dt
-
+  update(dt: number): void {
     this.spherical.theta += this.velocityTheta * dt
     this.spherical.phi += this.velocityPhi * dt
     this.spherical.radius += this.zoomVelocity * dt
-
-    // 闲置 4 秒后镜头开始极缓慢地环绕，画面就"活"了
-    if (allowIdleDrift && this.idleTime > 4) {
-      const ramp = Math.min(1, (this.idleTime - 4) / 3)
-      this.spherical.theta += 0.02 * ramp * dt
-    }
 
     this.spherical.phi = MathUtils.clamp(this.spherical.phi, this.limits.minPolar, this.limits.maxPolar)
     this.spherical.radius = MathUtils.clamp(
