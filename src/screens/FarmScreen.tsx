@@ -1,6 +1,11 @@
-/** 农场主界面（FR-100 ~ FR-108）：地块网格 + 底部操作抽屉。 */
+/** 农场主界面（FR-100 ~ FR-108）：地块 + 底部操作抽屉。
+ *
+ *  两套呈现共用同一批按钮与同一套操作流程：
+ *  - 3D 模式：按钮变成浮在场景上的热区，位置由 GameView 每帧投影写入 style；
+ *  - 2D 模式（无 WebGL）：按钮退回原来的网格布局。
+ *  无论哪种模式，`aria-label` 与点击行为都不变——这是无障碍与测试的契约。 */
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useGameStore } from '../store/gameStore'
 import { getPlotView } from '../game/selectors'
 import { CROP_BY_ID, CROP_TEMPLATES, DECOR_TEMPLATES } from '../game/catalogs'
@@ -8,6 +13,7 @@ import { PLOT_UNLOCK_LEVELS } from '../game/economyRules'
 import { BottomSheet } from '../components/BottomSheet'
 import { ConfirmSheet } from '../components/ConfirmSheet'
 import { ProgressBar } from '../components/ProgressBar'
+import { useScene } from '../components/sceneContext'
 
 function formatMs(ms: number): string {
   const s = Math.max(0, Math.ceil(ms / 1000))
@@ -20,6 +26,7 @@ function formatMs(ms: number): string {
 
 export function FarmScreen() {
   const state = useGameStore()
+  const scene = useScene()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [confirmTill, setConfirmTill] = useState(false)
   const [selectedSeed, setSelectedSeed] = useState<string>('radish')
@@ -33,6 +40,18 @@ export function FarmScreen() {
     () => CROP_TEMPLATES.filter((c) => c.unlockLevel <= state.player.level),
     [state.player.level],
   )
+
+  // 进入本屏时把 3D 场景切到农场
+  useEffect(() => {
+    scene.setScene('farm')
+  }, [scene])
+
+  // 抽屉打开时冻结相机，否则在抽屉上滑动会连带转动镜头
+  const sheetOpen = selectedPlot !== null || decorSlot !== null || confirmTill
+  useEffect(() => {
+    scene.setInteractive(!sheetOpen)
+    return () => scene.setInteractive(true)
+  }, [scene, sheetOpen])
 
   function openPlot(plotId: string) {
     const plot = state.farm.plots.find((p) => p.id === plotId)!
@@ -49,28 +68,43 @@ export function FarmScreen() {
 
   const plot = selectedPlot
   const view = selectedView
+  const is3D = scene.active
 
   return (
-    <div>
-      <h2 className="screen-title">我的农场</h2>
-      <div className="grid-farm">
-        {state.farm.plots.map((p) => {
+    <div className={is3D ? 'screen screen-3d' : 'screen'}>
+      {!is3D && <h2 className="screen-title">我的农场</h2>}
+
+      <div className={is3D ? 'hotspot-layer' : 'grid-farm'}>
+        {state.farm.plots.map((p, index) => {
           const v = p.crop ? getPlotView(state, p.index, now) : null
           const template = p.crop ? CROP_BY_ID[p.crop.cropId] : null
           return (
             <button
               key={p.id}
-              className={`plot${p.unlocked ? '' : ' locked'}`}
+              ref={(el) => scene.registerHotspot(`plot-${index}`, el)}
+              className={
+                is3D
+                  ? `hotspot hotspot-plot${p.unlocked ? '' : ' locked'}${v?.stage === 'mature' ? ' ready' : ''}`
+                  : `plot${p.unlocked ? '' : ' locked'}`
+              }
               aria-label={p.unlocked ? (template ? `${template.name}地块` : '空地') : '未解锁地块'}
               onClick={() => openPlot(p.id)}
             >
+              {/* 3D 模式下作物由场景呈现，热区只保留状态徽标 */}
               {!p.unlocked && <span className="plot-label">🔒</span>}
-              {p.unlocked && !p.crop && <span className="plot-label">空地</span>}
+              {p.unlocked && !p.crop && <span className="plot-label">{is3D ? '＋' : '空地'}</span>}
               {p.unlocked && p.crop && template && v && (
                 <>
-                  <span className={`crop-emoji ${v.stage}`} aria-hidden="true">
-                    {v.stage === 'wilted' ? '🥀' : template.emoji}
-                  </span>
+                  {!is3D && (
+                    <span className={`crop-emoji ${v.stage}`} aria-hidden="true">
+                      {v.stage === 'wilted' ? '🥀' : template.emoji}
+                    </span>
+                  )}
+                  {is3D && v.stage === 'wilted' && (
+                    <span className="plot-label" aria-hidden="true">
+                      🥀
+                    </span>
+                  )}
                   {v.weed && (
                     <span className="badge" title="杂草（-15% 产量）">
                       🌿
@@ -99,22 +133,28 @@ export function FarmScreen() {
       </div>
 
       {/* 院子装饰（P2 装饰系统） */}
-      <h2 className="screen-title" style={{ marginTop: 18 }}>
-        我的院子
-      </h2>
-      <div className="grid-pens" style={{ gridTemplateColumns: 'repeat(6, 1fr)', gap: 6 }}>
+      {!is3D && (
+        <h2 className="screen-title" style={{ marginTop: 18 }}>
+          我的院子
+        </h2>
+      )}
+      <div
+        className={is3D ? 'hotspot-layer' : 'grid-pens'}
+        style={is3D ? undefined : { gridTemplateColumns: 'repeat(6, 1fr)', gap: 6 }}
+      >
         {state.farm.decor.map((slot, i) => {
           const template = slot ? DECOR_TEMPLATES.find((d) => d.id === slot.itemId) : null
           return (
             <button
               key={i}
-              className="mini-plot"
-              style={slot ? undefined : { borderStyle: 'dashed', opacity: 0.6 }}
+              ref={(el) => scene.registerHotspot(`decor-${i}`, el)}
+              className={is3D ? `hotspot hotspot-decor${slot ? '' : ' empty'}` : 'mini-plot'}
+              style={!is3D && !slot ? { borderStyle: 'dashed', opacity: 0.6 } : undefined}
               aria-label={slot ? `${template?.name ?? ''}装饰位` : `院子装饰位${i + 1}`}
               onClick={() => setDecorSlot(i)}
             >
               {slot ? (
-                <span aria-hidden="true">{template?.emoji ?? '❓'}</span>
+                <span aria-hidden="true">{is3D ? '✦' : template?.emoji ?? '❓'}</span>
               ) : (
                 <span className="muted" aria-hidden="true">
                   ＋
@@ -208,6 +248,7 @@ export function FarmScreen() {
                 disabled={(state.inventory.items[selectedSeed] ?? 0) <= 0}
                 onClick={() => {
                   state.plant(plot.id, selectedSeed)
+                  scene.playEffect('plant', `plot-${plot.index}`)
                   setSelectedId(null)
                 }}
               >
@@ -233,7 +274,10 @@ export function FarmScreen() {
                   <button
                     className="btn btn-sm"
                     disabled={plot.crop.wateredAt !== null}
-                    onClick={() => state.water(plot.id)}
+                    onClick={() => {
+                      state.water(plot.id)
+                      scene.playEffect('water', `plot-${plot.index}`)
+                    }}
                     aria-label="浇水"
                   >
                     💧 浇水{plot.crop.wateredAt !== null ? '（已浇）' : ''}
@@ -241,7 +285,10 @@ export function FarmScreen() {
                   <button
                     className="btn btn-sm"
                     disabled={plot.crop.fertilizedAt !== null || (state.inventory.items.fertilizer ?? 0) <= 0}
-                    onClick={() => state.fertilize(plot.id)}
+                    onClick={() => {
+                      state.fertilize(plot.id)
+                      scene.playEffect('fertilize', `plot-${plot.index}`)
+                    }}
                     aria-label="施肥"
                   >
                     💩 施肥{plot.crop.fertilizedAt !== null ? '（已施）' : ''}
@@ -271,7 +318,13 @@ export function FarmScreen() {
               <>
                 <p className="muted">作物成熟了！收获可得 {view.harvestYield} 个、经验 +{view.harvestExp}</p>
                 <div className="sheet-actions">
-                  <button className="btn btn-primary btn-lg grow" onClick={() => state.harvest(plot.id)}>
+                  <button
+                    className="btn btn-primary btn-lg grow"
+                    onClick={() => {
+                      scene.playEffect('harvest', `plot-${plot.index}`)
+                      state.harvest(plot.id)
+                    }}
+                  >
                     🧺 收获 ×{view.harvestYield}
                   </button>
                   <button className="btn btn-danger grow" onClick={() => setConfirmTill(true)}>

@@ -9,6 +9,7 @@ import { unlockAudio, startBgm } from '../audio/sfx'
 import { TopStatusBar } from '../components/TopStatusBar'
 import { BottomNav } from '../components/BottomNav'
 import { ToastHost } from '../components/Toast'
+import { SceneProvider } from '../components/SceneProvider'
 import { FarmScreen } from '../screens/FarmScreen'
 import { RanchScreen } from '../screens/RanchScreen'
 import { ShopScreen } from '../screens/ShopScreen'
@@ -93,30 +94,32 @@ export function App() {
   }, [])
 
   return (
-    <div className="app-shell">
-      <TopStatusBar
-        onOpenInventory={() => setShowInventory(true)}
-        onOpenSettings={() => setShowSettings(true)}
-        onOpenQuests={() => setShowQuests(true)}
-      />
-      <main className="content">
-        {tab === 'farm' && (
-          <>
-            <TutorialOverlay />
-            <FarmScreen />
-          </>
-        )}
-        {tab === 'ranch' && <RanchScreen />}
-        {tab === 'shop' && <ShopScreen />}
-        {tab === 'neighbors' && <NeighborsScreen />}
-      </main>
-      <BottomNav tab={tab} onChange={setTab} />
-      {showInventory && <InventoryScreen onClose={() => setShowInventory(false)} />}
-      <QuestSheet open={showQuests} onClose={() => setShowQuests(false)} />
-      <SettingsSheet open={showSettings} onClose={() => setShowSettings(false)} />
-      <OfflineReportModal />
-      <ToastHost />
-    </div>
+    <SceneProvider>
+      <div className="app-shell">
+        <TopStatusBar
+          onOpenInventory={() => setShowInventory(true)}
+          onOpenSettings={() => setShowSettings(true)}
+          onOpenQuests={() => setShowQuests(true)}
+        />
+        <main className={`content${tab === 'farm' ? ' content-scene' : ''}`}>
+          {tab === 'farm' && (
+            <>
+              <TutorialOverlay />
+              <FarmScreen />
+            </>
+          )}
+          {tab === 'ranch' && <RanchScreen />}
+          {tab === 'shop' && <ShopScreen />}
+          {tab === 'neighbors' && <NeighborsScreen />}
+        </main>
+        <BottomNav tab={tab} onChange={setTab} />
+        {showInventory && <InventoryScreen onClose={() => setShowInventory(false)} />}
+        <QuestSheet open={showQuests} onClose={() => setShowQuests(false)} />
+        <SettingsSheet open={showSettings} onClose={() => setShowSettings(false)} />
+        <OfflineReportModal />
+        <ToastHost />
+      </div>
+    </SceneProvider>
   )
 }
 

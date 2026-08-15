@@ -887,3 +887,187 @@ button {
     transition: none !important;
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   3D 场景层（3A 化改造）
+   仅在 WebGL 可用时挂载；无 WebGL 时以下规则不匹配任何元素，
+   界面自动保持原有的 2D 网格外观。
+   ═══════════════════════════════════════════════════════════════ */
+
+.scene-root {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  /* 场景加载前先铺一层深色，避免白底闪一下 */
+  background: #0d1219;
+}
+
+.scene-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none; /* 手势交给相机控制器，禁止浏览器接管 */
+}
+
+/* 热区图层：铺满视口但不吃事件，只有热区按钮本身可点 */
+.hotspot-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.hotspot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: auto;
+  /* 初始隐藏，等第一次投影写入 transform 后再显示，避免左上角闪现 */
+  visibility: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 44px; /* 触控目标不小于 44px（§27） */
+  min-height: 44px;
+  padding: 4px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 12px;
+  background: rgba(10, 14, 20, 0.42);
+  backdrop-filter: blur(6px);
+  color: #eef3f8;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  /* transform 由 GameView 每帧写入，这里声明 will-change 让浏览器提前提层 */
+  will-change: transform;
+  transition: background 0.18s, border-color 0.18s, box-shadow 0.18s;
+}
+
+.hotspot:active {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.hotspot.locked {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(8, 10, 14, 0.55);
+  color: rgba(238, 243, 248, 0.5);
+}
+
+/* 成熟地块：暖色描边 + 呼吸光晕，暗场里也能一眼扫到 */
+.hotspot.ready {
+  border-color: rgba(255, 206, 122, 0.85);
+  box-shadow: 0 0 0 1px rgba(255, 206, 122, 0.35), 0 0 18px rgba(255, 178, 66, 0.45);
+  background: rgba(58, 40, 16, 0.5);
+}
+
+.hotspot-decor.empty {
+  border-style: dashed;
+  opacity: 0.55;
+}
+
+.hotspot .plot-label {
+  font-size: 13px;
+  line-height: 1;
+}
+
+.hotspot .plot-progress {
+  width: 34px;
+}
+
+.hotspot .badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  font-size: 12px;
+}
+
+/* 3D 模式下的农场屏：本身不占布局、不吃事件，交互全在热区与抽屉上。
+ *
+ * 注意这里**不能**用 position: fixed。fixed 会创建层叠上下文，把子元素的
+ * z-index 关在里面——抽屉的 z-index:40 就会被同级、z-index 只有 20 的底部导航
+ * 盖住，用户点不到抽屉里的按钮。本元素的子元素本来就都是 fixed 定位的，
+ * 所以它保持普通流、高度为零即可。 */
+.screen-3d {
+  pointer-events: none;
+}
+
+.screen-3d .hotspot,
+.screen-3d .sheet-overlay,
+.screen-3d .confirm-overlay {
+  pointer-events: auto;
+}
+
+/* 农场标签页的内容区不滚动——画面本身就是内容 */
+.content-scene {
+  overflow: hidden;
+}
+
+/* ── 3D 启用时的 HUD：暗色玻璃拟态 ───────────────────────────── */
+
+.scene-root ~ .app-shell {
+  background: transparent;
+  position: relative;
+  z-index: 1;
+}
+
+.scene-root ~ .app-shell .topbar {
+  background: linear-gradient(180deg, rgba(10, 14, 20, 0.82), rgba(10, 14, 20, 0.52));
+  backdrop-filter: blur(18px) saturate(1.25);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  color: #eef3f8;
+}
+
+.scene-root ~ .app-shell .topbar .stat,
+.scene-root ~ .app-shell .topbar .icon-btn {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.scene-root ~ .app-shell .bottomnav {
+  background: linear-gradient(0deg, rgba(10, 14, 20, 0.88), rgba(10, 14, 20, 0.58));
+  backdrop-filter: blur(18px) saturate(1.25);
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.scene-root ~ .app-shell .sheet {
+  background: rgba(18, 23, 31, 0.94);
+  backdrop-filter: blur(22px);
+  color: #eef3f8;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.scene-root ~ .app-shell .sheet .muted {
+  color: #9fb0c2;
+}
+
+.scene-root ~ .app-shell .item-card,
+.scene-root ~ .app-shell .seed-option {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #eef3f8;
+}
+
+/* 尊重系统级的减弱动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .hotspot {
+    transition: none;
+  }
+}
+
+/* 牧场热区：比地块宽一些，要装下动物名 */
+.hotspot-pen {
+  min-width: 62px;
+}
+
+.hotspot-pen .animal-name {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* 饥饿/脏污：橙色描边，和"可收取"的暖金区分开 */
+.hotspot.alert {
+  border-color: rgba(255, 150, 90, 0.85);
+  box-shadow: 0 0 0 1px rgba(255, 150, 90, 0.3), 0 0 14px rgba(255, 120, 50, 0.35);
+}

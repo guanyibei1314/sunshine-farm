@@ -21,7 +21,7 @@ export function makeSave(overrides: Partial<SaveGame> = {}): SaveGame {
       cooldowns: { stealReadyAt: 0, catchReadyAt: 0 },
     },
     tutorial: { completed: false, skipped: false, step: 0 },
-    settings: { vibration: false, sound: false, reducedMotion: false },
+    settings: { vibration: false, sound: false, reducedMotion: false, quality: 'auto' },
     achievements: { unlocked: [] },
     dailyTasks: { dateKey: '', progress: {}, claimed: [] },
     stats: { cropsHarvested: 0, productsCollected: 0, goldEarned: 0, stealsSucceeded: 0, catchesSucceeded: 0, cropsPlanted: 0, animalsFed: 0, itemsSold: 0 },
