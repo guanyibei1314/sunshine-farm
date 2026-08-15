@@ -74,6 +74,9 @@ const PROFILES: Record<QualityTier, Omit<QualityProfile, 'tier'>> = {
 /** WebGL2 是否可用。jsdom / 老设备 / 禁用硬件加速时返回 false，调用方据此降级到 2D。 */
 export function detectWebGL(): boolean {
   if (typeof document === 'undefined') return false
+  // 先看构造函数在不在。jsdom 没有实现 WebGL，直接调 getContext 会打印一堆
+  // "Not implemented" 噪音污染测试输出，这个守卫能在真正调用前就短路掉。
+  if (typeof WebGL2RenderingContext === 'undefined') return false
   try {
     const canvas = document.createElement('canvas')
     const gl = canvas.getContext('webgl2')

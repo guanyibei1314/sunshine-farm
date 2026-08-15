@@ -8,10 +8,9 @@
 
 import {
   ACESFilmicToneMapping,
-  Clock,
   Group,
   type Object3D,
-  PCFSoftShadowMap,
+  PCFShadowMap,
   PerspectiveCamera,
   Scene,
   SRGBColorSpace,
@@ -35,7 +34,8 @@ export class Engine {
   readonly world = new Group()
 
   private readonly post: PostPipeline | null
-  private readonly clock = new Clock()
+  /** 自己记时间戳而不用 THREE.Clock——后者在 r185 已弃用 */
+  private lastTime = 0
   private readonly frameCallbacks = new Set<FrameCallback>()
   private rafId: number | null = null
   private elapsed = 0
@@ -63,10 +63,12 @@ export class Engine {
     this.renderer.toneMapping = ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 1.05
     this.renderer.shadowMap.enabled = quality.shadows
-    this.renderer.shadowMap.type = PCFSoftShadowMap
+    // PCFSoftShadowMap 在 r185 已弃用（内部会退回 PCF 并打警告），直接用 PCF
+    this.renderer.shadowMap.type = PCFShadowMap
 
-    // fov 38° ≈ 全画幅 50mm，接近人眼透视，比游戏常用的 60~75° 更"电影"
-    this.camera = new PerspectiveCamera(38, 1, 0.5, 4000)
+    // fov 是**垂直**视角，竖屏手机上 38° 太窄，画面只装得下脚下一小块地。
+    // 46° 仍比游戏常用的 60~75° 收敛，保留电影透视，又能带到周边景物。
+    this.camera = new PerspectiveCamera(46, 1, 0.5, 4000)
     this.camera.position.set(0, 14, 22)
     this.camera.lookAt(0, 0, 0)
 
@@ -84,7 +86,7 @@ export class Engine {
     }
     this.onContextRestored = () => {
       this.contextLost = false
-      this.clock.getDelta() // 丢弃恢复期间累积的时间差
+      this.lastTime = performance.now() // 丢弃恢复期间累积的时间差
     }
     canvas.addEventListener('webglcontextlost', this.onContextLost)
     canvas.addEventListener('webglcontextrestored', this.onContextRestored)
@@ -115,7 +117,7 @@ export class Engine {
   start(): void {
     if (this.running) return
     this.running = true
-    this.clock.getDelta()
+    this.lastTime = performance.now()
     const loop = () => {
       if (!this.running) return
       this.rafId = requestAnimationFrame(loop)
@@ -135,7 +137,9 @@ export class Engine {
   private renderFrame(): void {
     if (this.contextLost) return
     // 切回前台时 delta 可能是几十秒，钳制住免得动画瞬移、粒子飞出场景
-    const dt = Math.min(this.clock.getDelta(), 0.1)
+    const now = performance.now()
+    const dt = Math.min((now - this.lastTime) / 1000, 0.1)
+    this.lastTime = now
     this.elapsed += dt
 
     this.atmosphere.update(dt, new Date())

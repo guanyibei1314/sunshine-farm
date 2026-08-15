@@ -60,8 +60,8 @@ export function createMaterials(quality: QualityProfile): MaterialLibrary {
 
   const grass = track(
     new MeshStandardMaterial({
-      map: applyAniso(grassTexture(28), aniso),
-      roughnessMap: applyAniso(grassRoughness(28), aniso),
+      map: applyAniso(grassTexture(80), aniso),
+      roughnessMap: applyAniso(grassRoughness(80), aniso),
       roughness: 0.95,
       metalness: 0,
       color: new Color(0x9fb27f),

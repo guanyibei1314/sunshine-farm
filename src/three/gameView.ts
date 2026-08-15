@@ -46,9 +46,13 @@ export class GameView {
     this.farm = new FarmScene(this.engine.materials, quality, 12, 6)
     this.engine.add(this.farm.group)
 
-    // 相机对着地块网格，略微偏一点角度，正对着看会很呆板
+    // 取景要同时装下 12 块地、地平线和树线——只看见土地的画面是没有纵深的。
+    // 地块网格约 12×9，装饰位还往前伸到 z≈7，所以视点中心略微前移。
     this.controls = new OrbitCamera(this.engine.camera, options.canvas)
-    this.controls.setView(26, 0.95, 0.55)
+    this.controls.target.set(0, 0.6, 1.4)
+    // 极角 0.72rad ≈ 离顶 41°，是既能俯视全局又留得住天空的角度；正对着看会很呆板，
+    // 所以方位角给一点偏移
+    this.controls.setView(30, 0.95, 0.62)
 
     this.engine.onFrame((dt, elapsed) => this.frame(dt, elapsed))
 

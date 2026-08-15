@@ -118,8 +118,10 @@ function createTreeLine(materials: MaterialLibrary, quality: QualityProfile): Gr
 
   for (let i = 0; i < count; i++) {
     const angle = (i / count) * Math.PI * 2 + rand.range(-0.09, 0.09)
-    const dist = rand.range(FARM_RADIUS + 8, FARM_RADIUS + 34)
-    const height = rand.range(4.5, 9)
+    // 树线要紧贴农场边缘。摆得太远就完全落在取景范围外，画面只剩一片空地——
+    // 周边的树才是这个视角下唯一能提供纵深的东西。
+    const dist = rand.range(FARM_RADIUS + 1, FARM_RADIUS + 16)
+    const height = rand.range(5, 10.5)
     const x = Math.cos(angle) * dist
     const z = Math.sin(angle) * dist
 

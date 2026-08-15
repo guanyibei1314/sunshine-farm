@@ -236,7 +236,7 @@ export class Atmosphere {
     const above = Math.max(0, Math.sin((elevationDeg * Math.PI) / 180))
 
     // ── 太阳：低角度时橙红且弱，正午时接近白光
-    const sunIntensity = above * lerp(4.6, 1.1, this.cloudiness)
+    const sunIntensity = above * lerp(4.8, 2.2, this.cloudiness)
     this.sunLight.intensity = sunIntensity
     this.sunLight.visible = sunIntensity > 0.01
     this.sunLight.color.set(
@@ -270,7 +270,7 @@ export class Atmosphere {
       .lerp(new Color(0xffb066), goldenAmount * 0.55)
       .lerp(new Color(0x0b1420), nightAmount * 0.75)
     this.fog.color.copy(fogColor)
-    this.fog.density = lerp(0.009, 0.02, this.cloudiness) + this.rainStrength * 0.012
+    this.fog.density = lerp(0.0042, 0.0105, this.cloudiness) + this.rainStrength * 0.006
     this.scene.background = fogColor
   }
 
