@@ -87,8 +87,9 @@ export class FarmScene {
       this.group.add(node.group)
       this.plots.push(node)
 
-      // 锚点抬到地块上方一点，让热区按钮浮在作物顶部而不是压在土里
-      this.anchors.push({ id: `plot-${i}`, position: node.group.position.clone().setY(0.9) })
+      // 锚点要抬到**作物之上**。之前设 0.9，正好和作物同高，44px 的热区把作物整个
+      // 盖住了——玩家最想看的东西被按钮挡了。抬到 2.0 让徽标浮在植株顶上。
+      this.anchors.push({ id: `plot-${i}`, position: node.group.position.clone().setY(2) })
     }
 
     // ── 装饰位

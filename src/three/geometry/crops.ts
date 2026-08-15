@@ -275,6 +275,13 @@ export function getCropModel(cropId: string): CropModel {
   return model
 }
 
+/**
+ * 作物整体放大系数。
+ * 建模时用的是接近真实的比例，但在 30 个世界单位外的机位下，萝卜这类矮作物几乎
+ * 看不见。适度夸张比物理正确更重要——玩家要一眼分辨出种的是什么。
+ */
+const CROP_SCALE = 1.55
+
 /** 每个生长阶段的整体缩放。枯萎单独处理。 */
 const STAGE_SCALE: Record<CropStage, number> = {
   sprout: 0.22,
@@ -327,7 +334,8 @@ export function updateCropView(
     wilted: 'wilted',
   }
   const target = STAGE_SCALE[nextStage[stage]]
-  const scale = wilted ? base : base + (target - base) * Math.max(0, Math.min(1, progress))
+  const scale =
+    (wilted ? base : base + (target - base) * Math.max(0, Math.min(1, progress))) * CROP_SCALE
 
   // 枯萎的植株整体塌下去，所以 y 单独给一个更矮的比例（用 set 而非 *=，
   // 否则每帧调用都会在上一帧的结果上再乘一次，作物会一路缩没）
