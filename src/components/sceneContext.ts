@@ -7,6 +7,8 @@
 
 import { createContext, useContext } from 'react'
 
+export type SceneKind = 'farm' | 'ranch'
+
 export interface SceneApi {
   /** 3D 是否已启用。false 时各屏幕应渲染 2D 网格。 */
   active: boolean
@@ -14,6 +16,8 @@ export interface SceneApi {
   registerHotspot: (id: string, element: HTMLElement | null) => void
   /** 抽屉打开时关掉相机手势，避免手势穿透。 */
   setInteractive: (interactive: boolean) => void
+  /** 切换到农场或牧场场景。 */
+  setScene: (scene: SceneKind) => void
 }
 
 const noop = () => {}
@@ -22,6 +26,7 @@ export const SceneContext = createContext<SceneApi>({
   active: false,
   registerHotspot: noop,
   setInteractive: noop,
+  setScene: noop,
 })
 
 export function useScene(): SceneApi {

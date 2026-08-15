@@ -41,6 +41,11 @@ export function FarmScreen() {
     [state.player.level],
   )
 
+  // 进入本屏时把 3D 场景切到农场
+  useEffect(() => {
+    scene.setScene('farm')
+  }, [scene])
+
   // 抽屉打开时冻结相机，否则在抽屉上滑动会连带转动镜头
   const sheetOpen = selectedPlot !== null || decorSlot !== null || confirmTill
   useEffect(() => {

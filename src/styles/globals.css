@@ -1052,3 +1052,19 @@ button {
     transition: none;
   }
 }
+
+/* 牧场热区：比地块宽一些，要装下动物名 */
+.hotspot-pen {
+  min-width: 62px;
+}
+
+.hotspot-pen .animal-name {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* 饥饿/脏污：橙色描边，和"可收取"的暖金区分开 */
+.hotspot.alert {
+  border-color: rgba(255, 150, 90, 0.85);
+  box-shadow: 0 0 0 1px rgba(255, 150, 90, 0.3), 0 0 14px rgba(255, 120, 50, 0.35);
+}

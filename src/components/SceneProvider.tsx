@@ -114,6 +114,7 @@ export function SceneProvider({ children }: { children: ReactNode }) {
         }
       },
       setInteractive: (interactive) => viewRef.current?.setInteractive(interactive),
+      setScene: (scene) => viewRef.current?.setScene(scene),
     }),
     [status],
   )

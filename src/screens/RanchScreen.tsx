@@ -1,6 +1,9 @@
-/** 牧场主界面（FR-200 ~ FR-207）：栏位网格 + 底部操作抽屉。 */
+/** 牧场主界面（FR-200 ~ FR-207）：栏位 + 底部操作抽屉。
+ *
+ *  与 FarmScreen 同构：3D 模式下栏位按钮变成浮在场景上的热区，无 WebGL 时退回
+ *  原有网格。两种模式的 aria-label 与操作流程完全一致。 */
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useGameStore } from '../store/gameStore'
 import { getAnimalView } from '../game/selectors'
 import { ANIMAL_BY_ID, ANIMAL_TEMPLATES, CROP_TEMPLATES } from '../game/catalogs'
@@ -11,13 +14,27 @@ import type { AnimalInstance } from '../game/types'
 import { BottomSheet } from '../components/BottomSheet'
 import { ConfirmSheet } from '../components/ConfirmSheet'
 import { ProgressBar } from '../components/ProgressBar'
+import { useScene } from '../components/sceneContext'
 
 export function RanchScreen() {
   const state = useGameStore()
+  const scene = useScene()
   const config = getRuntimeConfig(state.runtimeMode)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [feedMode, setFeedMode] = useState(false)
+
+  // 进入本屏时把 3D 场景切到牧场
+  useEffect(() => {
+    scene.setScene('ranch')
+  }, [scene])
+
+  // 抽屉打开时冻结相机
+  const sheetOpen = selectedId !== null || confirmRemove
+  useEffect(() => {
+    scene.setInteractive(!sheetOpen)
+    return () => scene.setInteractive(true)
+  }, [scene, sheetOpen])
 
   const selectedPen = selectedId ? state.ranch.pens.find((p) => p.id === selectedId) ?? null : null
   const selectedAnimal = selectedPen?.animal ?? null
@@ -39,34 +56,47 @@ export function RanchScreen() {
     )
   }
 
+  const is3D = scene.active
+
   return (
-    <div>
-      <h2 className="screen-title">我的牧场</h2>
-      <div className="grid-pens">
-        {state.ranch.pens.map((p) => {
+    <div className={is3D ? 'screen screen-3d' : 'screen'}>
+      {!is3D && <h2 className="screen-title">我的牧场</h2>}
+      <div className={is3D ? 'hotspot-layer' : 'grid-pens'}>
+        {state.ranch.pens.map((p, index) => {
           const animal = p.animal
           const template = animal ? ANIMAL_BY_ID[animal.animalId] : null
           const v = animal ? getAnimalView(state.ranch, p.index, state.now, config) : null
+          const alert = v ? v.hungry || v.dirty : false
           return (
             <button
               key={p.id}
-              className={`pen${p.unlocked ? '' : ' locked'}`}
+              ref={(el) => scene.registerHotspot(`pen-${index}`, el)}
+              className={
+                is3D
+                  ? `hotspot hotspot-pen${p.unlocked ? '' : ' locked'}${
+                      v && v.collectableCycles > 0 ? ' ready' : ''
+                    }${alert ? ' alert' : ''}`
+                  : `pen${p.unlocked ? '' : ' locked'}`
+              }
               onClick={() => p.unlocked && setSelectedId(p.id)}
               aria-label={p.unlocked ? (template ? `${template.name}栏位` : '空栏位') : '未解锁栏位'}
             >
               {p.unlocked && !animal && (
                 <>
                   <span className="animal-emoji">➕</span>
-                  <span className="pen-status">点击购买幼崽</span>
+                  {!is3D && <span className="pen-status">点击购买幼崽</span>}
                 </>
               )}
               {p.unlocked && animal && template && v && (
                 <>
-                  <span className={`animal-emoji ${v.ageStage}`} aria-hidden="true">
-                    {template.emoji}
-                  </span>
+                  {/* 3D 模式下动物由场景呈现，热区只留名字与状态 */}
+                  {!is3D && (
+                    <span className={`animal-emoji ${v.ageStage}`} aria-hidden="true">
+                      {template.emoji}
+                    </span>
+                  )}
                   <span className="animal-name">{template.name}</span>
-                  <span className="pen-status">{AGE_NAMES[v.ageStage]}</span>
+                  {!is3D && <span className="pen-status">{AGE_NAMES[v.ageStage]}</span>}
                   {v.ageStage !== 'adult' && <ProgressBar value={v.ageProgress} thin />}
                   <span className="pen-badges">
                     {v.hungry && (
@@ -86,7 +116,9 @@ export function RanchScreen() {
               {!p.unlocked && (
                 <>
                   <span className="animal-emoji">🔒</span>
-                  <span className="pen-status">{PEN_UNLOCK_LEVELS[p.index - 2] ?? 20} 级解锁</span>
+                  {!is3D && (
+                    <span className="pen-status">{PEN_UNLOCK_LEVELS[p.index - 2] ?? 20} 级解锁</span>
+                  )}
                 </>
               )}
             </button>
