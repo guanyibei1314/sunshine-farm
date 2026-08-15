@@ -47,7 +47,7 @@ export class GameView {
     this.engine.add(this.farm.group)
 
     // 相机对着地块网格，略微偏一点角度，正对着看会很呆板
-    this.controls = new OrbitCamera(options.canvas, options.canvas)
+    this.controls = new OrbitCamera(this.engine.camera, options.canvas)
     this.controls.setView(26, 0.95, 0.55)
 
     this.engine.onFrame((dt, elapsed) => this.frame(dt, elapsed))
